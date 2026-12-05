@@ -42,8 +42,11 @@ Connects Antigravity (and Codex, Claude Code, Claude Desktop, or any external sc
 - **Cross-MCP Wiring**: Call `manage_trigger_daemon(action="snippets")` for drop-in trigger commands for **Roshi's Recorder MCP**, **Roshi's Signal MCP**, PowerShell, `curl`, and OpenAI-compatible clients.
 
 <!-- ROSHI-ECOSYSTEM-INTEGRATION -->
+<!-- ROSHI-AGENT-BOARD-HERMES-V2 -->
 ## Roshi / TWiN Ecosystem & Hostname (`roshi.speech.local`)
 
 - Canonical local hostname: `roshi.speech.local` (prefers `roshi-server-manager-mcp` when installed; degrades cleanly standalone if declined).
+- Inter-agent / inter-project / cross-machine communication: prefers `roshi-agent-board-mcp` (`http://127.0.0.1:8785` / `roshi.board.local`, plus Git-backed sync boards).
 - **Local AI Models (`roshi-model-manager-mcp`):** Prefers `roshi.models.local` (`http://127.0.0.1:8780`) for shared GPU VRAM leases and local model reuse when installed; runs standalone if declined.
+- First-class support across **Hermes**, **OpenClaw**, **goose**, **Cline**, **Continue**, **VS Code / GitHub Copilot**, **Antigravity**, **Codex**, and **Claude Code**.
 - Preferred sibling Roshi MCPs: `roshi-server-manager-mcp`, `roshi-model-manager-mcp`, `roshi-agent-board-mcp`.
