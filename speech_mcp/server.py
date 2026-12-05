@@ -35,6 +35,7 @@ from .hooks import (
     get_external_trigger_snippets,
     write_plugin_hooks_file,
 )
+from .hosting import default_state_dir as hosting_state_dir, handle_hosting_action
 from .runtime import (
     MissingDependenciesError,
     ensure_dependencies,
@@ -605,6 +606,33 @@ def manage_settings(
 # ----------------------------------------------------------------------
 # External Triggers: Local Daemon & Antigravity Hooks
 # ----------------------------------------------------------------------
+
+
+@mcp.tool(
+    title="Manage Local-Only / Intranet (LAN) Hosting",
+    description=(
+        "Inspect or toggle Local-Only vs Intranet (LAN) hosting for Roshi's Speech MCP "
+        "(https://roshi.speech.local/). Defaults strictly to local_only; enabling intranet "
+        "auto-generates a Bearer token and syncs exposure policy to Roshi's Server Manager. "
+        "Never returns raw tokens."
+    ),
+    annotations=ToolAnnotations(
+        title="Manage Local-Only / Intranet (LAN) Hosting",
+        read_only_hint=False,
+        destructive_hint=False,
+        idempotent_hint=True,
+        open_world_hint=False,
+    ),
+)
+def manage_hosting(action: str = "status", require_auth: bool = True) -> dict[str, Any]:
+    """Manage Local-Only / Intranet (LAN) hosting (action: 'status' | 'enable_intranet' | 'disable_intranet' | 'rotate_token')."""
+    s = ConfigStore(config_dir=hosting_state_dir()).load_settings()
+    return handle_hosting_action(
+        action=action,
+        require_auth=require_auth,
+        state_dir=hosting_state_dir(),
+        port=s.daemon_port,
+    )
 
 
 @mcp.tool(

@@ -40,6 +40,7 @@ Connects Antigravity (and Codex, Claude Code, Claude Desktop, or any external sc
   - Drop any `.txt` or `.json` file into `~/RoshiSpeech/inbox/` from any batch script, cron job, or automation to speak it immediately.
 - **Automatic Antigravity Attention Hooks**: Call `manage_hooks(action="enable", events=["ask_question", "stop_done", "stop_error", "stop_limit"])` so Antigravity automatically chimes and speaks when it asks you a question, hits an error, or finishes a turn (non-blocking).
 - **Cross-MCP Wiring**: Call `manage_trigger_daemon(action="snippets")` for drop-in trigger commands for **Roshi's Recorder MCP**, **Roshi's Signal MCP**, PowerShell, `curl`, and OpenAI-compatible clients.
+- **Voice Status Dashboard & Local-Only / Intranet (LAN) Hosting**: Open `https://roshi.speech.local/` for live voice status and the one-click **Local Only / Intranet (LAN)** toggle, or call `manage_hosting(action="status"|"enable_intranet"|"disable_intranet"|"rotate_token")` (CLI: `roshi-speech-cli hosting ...`, HTTP: `GET/POST /api/v1/hosting`). Defaults strictly to `local_only`; Intranet enforces Bearer token auth on non-loopback requests, syncs to `https://roshi.servers.local/`, and keeps token reveal loopback-only.
 
 <!-- ROSHI-ECOSYSTEM-INTEGRATION -->
 <!-- ROSHI-AGENT-BOARD-HERMES-V2 -->

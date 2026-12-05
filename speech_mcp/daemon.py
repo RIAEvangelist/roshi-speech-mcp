@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import shutil
 import signal
@@ -12,6 +13,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -20,7 +22,356 @@ from typing import Any
 from .audio_out import save_audio_file
 from .config import ConfigStore, _atomic_write_json, get_inbox_dir
 from .engines import SpeechService
+from .hosting import (
+    get_effective_bearer_token,
+    get_hosting_info,
+    handle_hosting_action,
+    is_loopback_request,
+    load_hosting_config,
+    reveal_bearer_token,
+    set_hosting_mode,
+    verify_bearer_token,
+)
 from .roshi_ecosystem import SPEECH_DAEMON_URL, get_local_opener
+
+_ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+
+SPEECH_DASHBOARD_HTML = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Roshi's Speech MCP — Voice Status &amp; Hosting Dashboard</title>
+  <link rel="icon" type="image/png" href="/assets/logo.png" />
+  <style>
+    :root {
+      --bg: #08101c;
+      --panel: #0f1b2e;
+      --panel2: #16243a;
+      --border: #253650;
+      --gold: #d4a853;
+      --gold-bright: #f2cc7c;
+      --gold-soft: rgba(212, 168, 83, 0.16);
+      --cyan: #38bdf8;
+      --cyan-soft: rgba(56, 189, 248, 0.15);
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.14);
+      --warn: #f59e0b;
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.14);
+      --text: #e6eef8;
+      --muted: #93a4bc;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: var(--sans); color: var(--text); min-height: 100vh;
+      background:
+        radial-gradient(circle at 14% 0%, rgba(56, 189, 248, 0.12), transparent 36rem),
+        radial-gradient(circle at 88% 8%, rgba(212, 168, 83, 0.12), transparent 34rem),
+        var(--bg);
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    header {
+      position: sticky; top: 0; z-index: 20; backdrop-filter: blur(10px);
+      background: rgba(8, 16, 28, 0.92); border-bottom: 1px solid var(--border);
+      padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 38px; height: 38px; object-fit: contain; }
+    .brand h1 { margin: 0; font-size: 17px; color: var(--gold-bright); }
+    .brand small { display: block; font-size: 11.5px; color: var(--muted); }
+    .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .wrap { max-width: 1160px; margin: 0 auto; padding: 20px 24px 56px; }
+    .btn, button {
+      background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 13px; font-size: 13px; font-weight: 600; cursor: pointer;
+      font-family: inherit; transition: all 0.15s ease;
+    }
+    .btn:hover, button:hover { border-color: var(--cyan); background: #1c2e4a; }
+    .btn-gold { background: linear-gradient(135deg, #d4a853, #b5842e); color: #08101c; border-color: #f0d08a; }
+    .btn-gold:hover { background: linear-gradient(135deg, #ecc36d, #c69238); color: #08101c; }
+    .btn-cyan { background: var(--cyan-soft); color: var(--cyan); border-color: rgba(56, 189, 248, 0.4); }
+    .btn-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(248, 113, 113, 0.4); }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px;
+      border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--muted);
+    }
+    .badge-ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.4); background: var(--ok-soft); }
+    .badge-cyan { color: var(--cyan); border-color: rgba(56, 189, 248, 0.4); background: var(--cyan-soft); }
+    .badge-gold { color: var(--gold-bright); border-color: rgba(212, 168, 83, 0.45); background: var(--gold-soft); }
+    .badge-danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.4); background: var(--danger-soft); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .kpi .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi .val { font-size: 20px; font-weight: 800; margin-top: 4px; color: var(--gold-bright); }
+    .card {
+      background: linear-gradient(135deg, rgba(15, 27, 46, 0.96), rgba(19, 34, 58, 0.94));
+      border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; margin-bottom: 18px;
+    }
+    .card.intranet-on { border-color: rgba(56, 189, 248, 0.55); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.16); }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+    .card-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .card-title h2 { margin: 0; font-size: 16px; color: var(--gold-bright); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 12px; }
+    .box {
+      background: rgba(8, 16, 28, 0.72); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 14px; font-size: 13px;
+    }
+    .box strong {
+      display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--cyan); margin-bottom: 6px;
+    }
+    pre {
+      margin: 0; background: #060c16; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; font-family: var(--mono); font-size: 11.5px; color: #c7ebff; overflow-x: auto;
+    }
+    code { font-family: var(--mono); font-size: 12px; color: var(--cyan); }
+    .urls { display: flex; flex-direction: column; gap: 5px; font-family: var(--mono); font-size: 12px; }
+    .muted { color: var(--muted); }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 60;
+      background: var(--panel2); border: 1px solid var(--gold); color: var(--text);
+      padding: 10px 15px; border-radius: 10px; font-size: 13px; display: none;
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="/assets/logo.png" alt="Roshi Speech MCP" onerror="this.style.display='none'" />
+      <div>
+        <h1>Roshi's Speech MCP</h1>
+        <small>https://roshi.speech.local/ &bull; Local Neural Speech, Chimes &amp; OpenAI-Compatible TTS</small>
+      </div>
+    </div>
+    <div class="actions">
+      <span id="header-hosting-badge" class="badge badge-ok">LOCAL ONLY</span>
+      <button class="btn-cyan" onclick="testChime()">Test Chime</button>
+      <button class="btn-gold" onclick="loadAll()">Refresh</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="kpis" id="voice-kpis"></section>
+
+    <section class="card" id="hosting-card">
+      <div class="card-head">
+        <div class="card-title">
+          <h2>Hosting &amp; Intranet (LAN) Access</h2>
+          <span id="hosting-mode-badge" class="badge badge-ok">LOCAL ONLY</span>
+          <span id="hosting-auth-badge" class="badge">Local Loopback Only</span>
+          <span id="hosting-sm-badge" class="badge">Server Manager: Standalone</span>
+        </div>
+        <div class="actions">
+          <button id="btn-hosting-toggle" class="btn-gold" onclick="toggleHostingMode()">Enable Intranet (LAN)</button>
+          <button onclick="rotateHostingToken()">Rotate Token</button>
+          <button onclick="revealHostingToken()">Reveal Token</button>
+        </div>
+      </div>
+      <div id="hosting-summary" class="muted" style="font-size:13px;">Loading hosting status...</div>
+      <div class="grid">
+        <div class="box">
+          <strong>Canonical &amp; LAN URLs</strong>
+          <div class="urls" id="hosting-urls"><a href="https://roshi.speech.local/">https://roshi.speech.local/</a></div>
+        </div>
+        <div class="box">
+          <strong>Authentication &amp; Token</strong>
+          <div id="hosting-token-info" class="muted">Not configured yet</div>
+          <div id="hosting-token-revealed" class="hidden" style="margin-top:8px;"></div>
+        </div>
+        <div class="box">
+          <strong>Multi-Device Connect (Speak &amp; OpenAI TTS)</strong>
+          <pre id="hosting-connect-cmd"></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">
+          <h2>Voice Engine &amp; Queue Status</h2>
+          <span id="voice-mute-badge" class="badge badge-ok">Active</span>
+        </div>
+      </div>
+      <div class="grid">
+        <div class="box">
+          <strong>Active Voice Defaults</strong>
+          <div id="voice-defaults" class="muted">Loading...</div>
+        </div>
+        <div class="box">
+          <strong>Warm Engines &amp; Playback Queue</strong>
+          <div id="voice-engines" class="muted">Loading...</div>
+        </div>
+        <div class="box">
+          <strong>OpenAI-Compatible TTS Endpoint</strong>
+          <pre id="openai-tts-cmd"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let STATE = { status: null, hosting: null };
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 3600);
+    }
+    async function api(path, method = 'GET', body = null) {
+      const opts = { method, headers: {} };
+      if (body !== null) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch(path, opts);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+    function renderVoiceStatus() {
+      const st = STATE.status;
+      if (!st) return;
+      const cfg = st.settings || {};
+      const pb = st.playback || {};
+      document.getElementById('voice-kpis').innerHTML = `
+        <div class="kpi"><div class="label">Default Profile</div><div class="val">${esc(cfg.default_profile || 'fast')}</div></div>
+        <div class="kpi"><div class="label">Default Voice</div><div class="val">${esc(cfg.default_voice || 'af_heart')}</div></div>
+        <div class="kpi"><div class="label">Kokoro / Qwen</div><div class="val">${st.kokoro_warm ? 'Warm' : 'Idle'} / ${st.qwen_warm ? 'Warm' : 'Idle'}</div></div>
+        <div class="kpi"><div class="label">Queue / Inbox</div><div class="val">${esc(pb.queued ?? 0)} / ${esc(st.inbox_processed ?? 0)}</div></div>
+      `;
+      const mb = document.getElementById('voice-mute-badge');
+      if (cfg.muted) {
+        mb.className = 'badge badge-danger';
+        mb.textContent = 'Muted';
+      } else if (st.in_quiet_hours_now) {
+        mb.className = 'badge badge-gold';
+        mb.textContent = 'Quiet Hours';
+      } else {
+        mb.className = 'badge badge-ok';
+        mb.textContent = 'Ready to Speak';
+      }
+      document.getElementById('voice-defaults').innerHTML = `
+        Profile: <code>${esc(cfg.default_profile)}</code><br/>
+        Kokoro voice: <code>${esc(cfg.default_voice)}</code> (speed ${esc(cfg.default_speed)})<br/>
+        Qwen3 quality voice: <code>${esc(cfg.default_quality_voice)}</code> (${esc(cfg.default_quality_model)})<br/>
+        Quiet hours: <code>${esc(cfg.quiet_hours || 'disabled')}</code>
+      `;
+      document.getElementById('voice-engines').innerHTML = `
+        Uptime: <code>${esc(st.uptime_seconds)}s</code><br/>
+        Playing: <code>${pb.playing ? 'yes' : 'no'}</code> &bull; Queued: <code>${esc(pb.queued ?? 0)}</code><br/>
+        Saved voice profiles: <code>${esc(st.profile_count ?? 0)}</code><br/>
+        Inbox dir: <code>${esc(st.watch_dir || '')}</code>
+      `;
+    }
+    function renderHosting() {
+      const h = STATE.hosting;
+      if (!h) return;
+      const isLan = Boolean(h.intranet_enabled);
+      const card = document.getElementById('hosting-card');
+      const badge = document.getElementById('hosting-mode-badge');
+      const headerBadge = document.getElementById('header-hosting-badge');
+      const authBadge = document.getElementById('hosting-auth-badge');
+      const smBadge = document.getElementById('hosting-sm-badge');
+      const toggleBtn = document.getElementById('btn-hosting-toggle');
+
+      card.classList.toggle('intranet-on', isLan);
+      const label = isLan ? 'INTRANET (LAN)' : 'LOCAL ONLY';
+      const cls = isLan ? 'badge badge-cyan' : 'badge badge-ok';
+      badge.className = cls; badge.textContent = label;
+      if (headerBadge) { headerBadge.className = cls; headerBadge.textContent = label; }
+      authBadge.className = h.auth_required ? 'badge badge-gold' : 'badge';
+      authBadge.textContent = h.auth_required
+        ? `Bearer Auth Required${h.token_preview ? ' · ' + h.token_preview : ''}`
+        : (h.token_configured ? `Token Ready (${h.token_preview})` : 'Local Loopback Only');
+      smBadge.className = h.server_manager_synced ? 'badge badge-ok' : 'badge';
+      smBadge.textContent = h.server_manager_synced ? 'Server Manager: Synced' : 'Server Manager: Standalone';
+      toggleBtn.textContent = isLan ? 'Switch to Local Only' : 'Enable Intranet (LAN)';
+      toggleBtn.className = isLan ? 'btn-danger' : 'btn-gold';
+
+      const ci = h.connect_instructions || {};
+      document.getElementById('hosting-summary').textContent = ci.summary || '';
+      const urls = isLan && (h.intranet_urls || []).length ? h.intranet_urls : [h.canonical_url || 'https://roshi.speech.local/'];
+      document.getElementById('hosting-urls').innerHTML = urls.map(u => `<a href="${esc(u)}" target="_blank">${esc(u)}</a>`).join('');
+      document.getElementById('hosting-token-info').innerHTML = h.token_configured
+        ? `Token preview: <code>${esc(h.token_preview)}</code><br/><span class="muted">Header: <code>${esc(ci.auth_header || 'Authorization: Bearer <YOUR_BEARER_TOKEN>')}</code></span>`
+        : 'No LAN token generated yet. Enabling Intranet (LAN) auto-generates a secure <code>rsh_...</code> Bearer token.';
+      document.getElementById('hosting-connect-cmd').textContent = ci.curl_example || '';
+      document.getElementById('openai-tts-cmd').textContent = ci.openai_tts_example || '';
+    }
+    async function toggleHostingMode() {
+      const isLan = Boolean(STATE.hosting && STATE.hosting.intranet_enabled);
+      const action = isLan ? 'disable_intranet' : 'enable_intranet';
+      try {
+        STATE.hosting = await api('/api/v1/hosting', 'POST', { action, require_auth: true });
+        document.getElementById('hosting-token-revealed').classList.add('hidden');
+        renderHosting();
+        showToast(STATE.hosting.intranet_enabled ? 'Intranet (LAN) access enabled with Bearer auth.' : 'Switched back to Local-Only mode.');
+      } catch (e) {
+        showToast('Hosting update error: ' + e.message);
+      }
+    }
+    async function rotateHostingToken() {
+      try {
+        STATE.hosting = await api('/api/v1/hosting', 'POST', { action: 'rotate_token' });
+        document.getElementById('hosting-token-revealed').classList.add('hidden');
+        renderHosting();
+        showToast('Rotated LAN Bearer token (' + (STATE.hosting.token_preview || 'updated') + ').');
+      } catch (e) {
+        showToast('Rotate token error: ' + e.message);
+      }
+    }
+    async function revealHostingToken() {
+      try {
+        const res = await api('/api/v1/hosting', 'POST', { action: 'reveal_token' });
+        const el = document.getElementById('hosting-token-revealed');
+        el.innerHTML = res.bearer_token
+          ? `<code style="color:var(--gold-bright);word-break:break-all;">Bearer ${esc(res.bearer_token)}</code>`
+          : '<span class="muted">No token generated yet — enable Intranet or click Rotate Token.</span>';
+        el.classList.remove('hidden');
+      } catch (e) {
+        showToast('Reveal token blocked: ' + e.message);
+      }
+    }
+    async function testChime() {
+      try {
+        await api('/chime', 'POST', { chime: 'ping' });
+        showToast('Played ping chime.');
+      } catch (e) {
+        showToast('Chime error: ' + e.message);
+      }
+    }
+    async function loadAll() {
+      try {
+        const [st, hosting] = await Promise.all([
+          api('/api/v1/status'),
+          api('/api/v1/hosting'),
+        ]);
+        STATE.status = st;
+        STATE.hosting = hosting;
+        renderVoiceStatus();
+        renderHosting();
+      } catch (e) {
+        showToast('Load error: ' + e.message);
+      }
+    }
+    loadAll();
+  </script>
+</body>
+</html>
+"""
 
 
 def _daemon_candidate_urls(host: str, port: int, endpoint: str) -> list[str]:
@@ -329,24 +680,65 @@ class SpeechTriggerDaemon:
                 sys.stderr.write(f"[roshi-speech-daemon] {self.address_string()} - {format % args}\n")
                 sys.stderr.flush()
 
-            def _send_json(self, code: int, data: dict[str, Any]) -> None:
+            def _send_json(
+                self,
+                code: int,
+                data: dict[str, Any],
+                extra_headers: dict[str, str] | None = None,
+            ) -> None:
                 raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                if extra_headers:
+                    for k, v in extra_headers.items():
+                        self.send_header(k, v)
                 self.end_headers()
                 self.wfile.write(raw)
 
+            def _send_bytes(self, code: int, data: bytes, content_type: str) -> None:
+                self.send_response(code)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
             def _check_auth(self) -> bool:
+                is_local = is_loopback_request(self.client_address[0], self.headers)
+                h_cfg = load_hosting_config(daemon.config.config_dir)
+                if not is_local:
+                    if h_cfg["mode"] != "intranet":
+                        self._send_json(
+                            403,
+                            {"status": "forbidden", "error": "Service is in local_only mode; LAN access is disabled."},
+                        )
+                        return False
+                    if h_cfg.get("require_auth", True):
+                        expected = get_effective_bearer_token(
+                            daemon.config.config_dir,
+                            explicit_token="",
+                        ) or daemon.config.load_settings().daemon_token
+                        if not verify_bearer_token(self.headers.get("Authorization", ""), expected):
+                            self._send_json(
+                                401,
+                                {"status": "unauthorized", "error": "Missing or invalid Bearer token."},
+                                extra_headers={"WWW-Authenticate": "Bearer"},
+                            )
+                            return False
+                    return True
                 if not daemon.require_auth:
                     return True
                 token = daemon.config.load_settings().daemon_token
                 if not token:
                     return True
-                hdr = self.headers.get("Authorization", "")
-                if hdr == f"Bearer {token}":
+                if verify_bearer_token(self.headers.get("Authorization", ""), token):
                     return True
-                self._send_json(401, {"status": "unauthorized", "error": "Missing or invalid Bearer token."})
+                self._send_json(
+                    401,
+                    {"status": "unauthorized", "error": "Missing or invalid Bearer token."},
+                    extra_headers={"WWW-Authenticate": "Bearer"},
+                )
                 return False
 
             def _read_json(self) -> dict[str, Any]:
@@ -357,13 +749,20 @@ class SpeechTriggerDaemon:
                 return json.loads(raw) if raw.strip() else {}
 
             def do_GET(self) -> None:  # noqa: N802
-                if self.path == "/health":
+                parsed = urllib.parse.urlparse(self.path)
+                path = parsed.path
+                qs = urllib.parse.parse_qs(parsed.query)
+
+                if path in ("/health", "/api/v1/health"):
+                    h_cfg = load_hosting_config(daemon.config.config_dir)
                     self._send_json(
                         200,
                         {
                             "status": "ok",
+                            "service": "roshi-speech-mcp",
                             "url": SPEECH_DAEMON_URL,
                             "local_hostname": "roshi.speech.local",
+                            "hosting_mode": h_cfg["mode"],
                             "pid": os.getpid(),
                             "host": daemon.host,
                             "port": daemon.port,
@@ -377,11 +776,79 @@ class SpeechTriggerDaemon:
                         },
                     )
                     return
+
+                if path in ("/", "/index.html"):
+                    if not is_loopback_request(self.client_address[0], self.headers):
+                        h_cfg = load_hosting_config(daemon.config.config_dir)
+                        if h_cfg["mode"] != "intranet":
+                            self._send_json(
+                                403,
+                                {"status": "forbidden", "error": "Service is in local_only mode; LAN access is disabled."},
+                            )
+                            return
+                    self._send_bytes(200, SPEECH_DASHBOARD_HTML.encode("utf-8"), "text/html; charset=utf-8")
+                    return
+
+                if path.startswith("/assets/"):
+                    rel = path[len("/assets/") :].lstrip("/")
+                    if ".." in rel or "/" in rel or "\\" in rel:
+                        self._send_json(400, {"error": "Invalid asset path"})
+                        return
+                    asset = _ASSETS_DIR / rel
+                    if asset.exists() and asset.is_file():
+                        ctype = mimetypes.guess_type(str(asset))[0] or "application/octet-stream"
+                        self._send_bytes(200, asset.read_bytes(), ctype)
+                        return
+                    self._send_json(404, {"error": "Asset not found"})
+                    return
+
                 if not self._check_auth():
                     return
-                if self.path == "/queue":
+
+                if path == "/api/v1/hosting":
+                    want_reveal = (qs.get("reveal_token") or ["0"])[0].strip().lower() in ("1", "true", "yes")
+                    if want_reveal:
+                        try:
+                            info = reveal_bearer_token(
+                                daemon.config.config_dir,
+                                client_ip=self.client_address[0],
+                                headers=self.headers,
+                                port=daemon.port,
+                            )
+                            self._send_json(200, info)
+                        except PermissionError as exc:
+                            self._send_json(403, {"error": str(exc)})
+                        return
+                    self._send_json(200, get_hosting_info(daemon.config.config_dir, port=daemon.port))
+                    return
+
+                if path == "/api/v1/status":
+                    s = daemon.config.load_settings()
+                    safe_settings = {k: v for k, v in s.to_dict().items() if k != "daemon_token"}
+                    self._send_json(
+                        200,
+                        {
+                            "status": "ok",
+                            "service": "roshi-speech-mcp",
+                            "url": f"{SPEECH_DAEMON_URL}/",
+                            "local_hostname": "roshi.speech.local",
+                            "uptime_seconds": round(time.time() - daemon.started_at, 1),
+                            "watch_dir": str(daemon.watch_dir),
+                            "inbox_processed": daemon.inbox.processed_count,
+                            "kokoro_warm": daemon.service.kokoro_engine._kokoro is not None,
+                            "qwen_warm": daemon.service.qwen_engine._proc is not None
+                            and daemon.service.qwen_engine._proc.poll() is None,
+                            "playback": daemon.service.player.status(),
+                            "in_quiet_hours_now": daemon.config.is_quiet_hours(s),
+                            "profile_count": len(daemon.config.list_profiles()),
+                            "settings": safe_settings,
+                        },
+                    )
+                    return
+
+                if path == "/queue":
                     self._send_json(200, daemon.service.player.status())
-                elif self.path == "/voices":
+                elif path == "/voices":
                     self._send_json(200, daemon.service.list_voices("all"))
                 else:
                     self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
@@ -389,6 +856,8 @@ class SpeechTriggerDaemon:
             def do_POST(self) -> None:  # noqa: N802
                 if not self._check_auth():
                     return
+                parsed = urllib.parse.urlparse(self.path)
+                path = parsed.path
                 try:
                     body = self._read_json()
                 except Exception as exc:
@@ -396,7 +865,47 @@ class SpeechTriggerDaemon:
                     return
 
                 try:
-                    if self.path == "/speak":
+                    if path == "/api/v1/hosting":
+                        action = str(body.get("action") or "").strip().lower().replace("-", "_")
+                        want_reveal = action == "reveal_token" or bool(body.get("reveal_token", False))
+                        if want_reveal:
+                            try:
+                                info = reveal_bearer_token(
+                                    daemon.config.config_dir,
+                                    client_ip=self.client_address[0],
+                                    headers=self.headers,
+                                    port=daemon.port,
+                                )
+                                self._send_json(200, info)
+                            except PermissionError as exc:
+                                self._send_json(403, {"error": str(exc)})
+                            return
+                        if action:
+                            res = handle_hosting_action(
+                                action=action,
+                                require_auth=bool(body.get("require_auth", True)),
+                                state_dir=daemon.config.config_dir,
+                                port=daemon.port,
+                            )
+                        elif "mode" in body:
+                            res = set_hosting_mode(
+                                mode=str(body.get("mode") or "local_only"),
+                                require_auth=bool(body.get("require_auth", True)),
+                                rotate_token=bool(body.get("rotate_token", False)),
+                                state_dir=daemon.config.config_dir,
+                                port=daemon.port,
+                            )
+                        elif body.get("rotate_token"):
+                            res = handle_hosting_action(
+                                action="rotate_token",
+                                require_auth=bool(body.get("require_auth", True)),
+                                state_dir=daemon.config.config_dir,
+                                port=daemon.port,
+                            )
+                        else:
+                            res = get_hosting_info(daemon.config.config_dir, port=daemon.port)
+                        self._send_json(200, res)
+                    elif path == "/speak":
                         res = daemon.service.speak(
                             text=body.get("text") or body.get("message") or "",
                             profile=body.get("profile"),
@@ -421,7 +930,7 @@ class SpeechTriggerDaemon:
                             dedupe_key=body.get("dedupe_key") or "",
                         )
                         self._send_json(200, res)
-                    elif self.path == "/notify":
+                    elif path == "/notify":
                         res = daemon.service.notify(
                             event_type=body.get("event_type") or body.get("event") or "attention",
                             message=body.get("message") or body.get("text") or "",
@@ -438,7 +947,7 @@ class SpeechTriggerDaemon:
                             chime_only=bool(body.get("chime_only", False)),
                         )
                         self._send_json(200, res)
-                    elif self.path == "/chime":
+                    elif path == "/chime":
                         res = daemon.service.play_audio_or_chime(
                             chime=body.get("chime") or "attention",
                             device=body.get("device"),
@@ -448,7 +957,7 @@ class SpeechTriggerDaemon:
                             wait=bool(body.get("wait", False)),
                         )
                         self._send_json(200, res)
-                    elif self.path == "/play":
+                    elif path == "/play":
                         res = daemon.service.play_audio_or_chime(
                             audio_path=body.get("audio_path"),
                             chime=body.get("chime"),
@@ -459,7 +968,7 @@ class SpeechTriggerDaemon:
                             wait=bool(body.get("wait", False)),
                         )
                         self._send_json(200, res)
-                    elif self.path == "/generate":
+                    elif path == "/generate":
                         res = daemon.service.generate_audio_file(
                             text=body.get("text") or "",
                             output_path=body.get("output_path"),
@@ -481,16 +990,16 @@ class SpeechTriggerDaemon:
                             allow_fallback=bool(body.get("allow_fallback", False)),
                         )
                         self._send_json(200, res)
-                    elif self.path == "/stop":
+                    elif path == "/stop":
                         res = daemon.service.player.stop(clear_queue=bool(body.get("clear_queue", True)))
                         self._send_json(200, res)
-                    elif self.path == "/unload":
+                    elif path == "/unload":
                         res = daemon.service.qwen_engine.unload()
                         self._send_json(200, res)
-                    elif self.path == "/shutdown":
+                    elif path == "/shutdown":
                         self._send_json(200, {"status": "shutting_down"})
                         threading.Thread(target=daemon.shutdown, daemon=True).start()
-                    elif self.path == "/v1/audio/speech":
+                    elif path == "/v1/audio/speech":
                         # OpenAI-compatible local TTS endpoint
                         model_in = str(body.get("model") or "fast").lower()
                         profile_map = {
@@ -552,6 +1061,8 @@ class SpeechTriggerDaemon:
                             tmp_path.unlink(missing_ok=True)
                     else:
                         self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
+                except ValueError as exc:
+                    self._send_json(400, {"status": "error", "error": str(exc)})
                 except Exception as exc:
                     self._send_json(500, {"status": "error", "error": str(exc)})
 
@@ -577,6 +1088,7 @@ class SpeechTriggerDaemon:
         try:
             from .roshi_ecosystem import register_async
 
+            h_cfg = load_hosting_config(self.config.config_dir)
             register_async(
                 server_id="roshi-speech-mcp",
                 name="Roshi's Speech MCP",
@@ -584,6 +1096,7 @@ class SpeechTriggerDaemon:
                 local_hostname="roshi.speech.local",
                 port=actual_port,
                 bind_host=self.host,
+                expected_exposure=h_cfg["mode"],
                 category="media",
                 avatar_preset="media-wave",
                 health_url=f"{SPEECH_DAEMON_URL}/health",

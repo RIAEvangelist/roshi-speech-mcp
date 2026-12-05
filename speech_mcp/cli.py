@@ -19,6 +19,7 @@ from .daemon import (
 )
 from .engines import SpeechService
 from .hooks import get_external_trigger_snippets, handle_hook_stdin
+from .hosting import handle_hosting_action
 from .runtime import ensure_dependencies, inspect_runtime
 
 
@@ -133,6 +134,15 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("daemon-status", help="Check local trigger daemon health")
     sub.add_parser("daemon-stop", help="Stop the local trigger daemon")
 
+    # hosting commands
+    hp = sub.add_parser("hosting", help="Manage Local-Only vs Intranet (LAN) hosting & Bearer auth")
+    hsub = hp.add_subparsers(dest="hosting_action", required=True)
+    hsub.add_parser("status", help="Show current Local-Only / Intranet (LAN) hosting status (secret-free)")
+    hen = hsub.add_parser("enable-intranet", help="Enable opt-in Intranet (LAN) hosting with Bearer auth")
+    hen.add_argument("--no-auth", dest="require_auth", action="store_false", default=True, help="Disable Bearer auth (not recommended)")
+    hsub.add_parser("disable-intranet", help="Switch back to strict Local-Only (127.0.0.1) hosting")
+    hsub.add_parser("rotate-token", help="Rotate the Intranet (LAN) Bearer authentication token")
+
     # hook handler
     sub.add_parser("hook", help="Handle Antigravity lifecycle hook JSON on stdin (internal)")
 
@@ -200,6 +210,18 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "daemon-stop":
         _print_json(stop_daemon(cfg))
+        return 0
+
+    if args.command == "hosting":
+        s = cfg.load_settings()
+        _print_json(
+            handle_hosting_action(
+                action=args.hosting_action,
+                require_auth=bool(getattr(args, "require_auth", True)),
+                state_dir=cfg.config_dir,
+                port=s.daemon_port,
+            )
+        )
         return 0
 
     if args.command == "stop":

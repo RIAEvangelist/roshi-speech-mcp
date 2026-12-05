@@ -1,24 +1,50 @@
 <!-- mcp-name: io.github.RIAEvangelist/roshi-speech-mcp -->
 
 <p align="center">
-  <a href="https://riaevangelist.github.io/roshi-speech-mcp/"><img src="https://raw.githubusercontent.com/RIAEvangelist/roshi-speech-mcp/main/assets/roshi-speech-mcp-header.png" alt="Roshi's Speech MCP — Roshi meditating in a warm acoustic voice studio with glowing speaker medallion and soundwaves" width="100%"></a>
+  <a href="https://riaevangelist.github.io/roshi-speech-mcp/"><img src="assets/roshi-speech-mcp-header.png" alt="Roshi's Speech MCP — Roshi meditating in a warm acoustic voice studio with glowing speaker medallion and soundwaves" width="100%"></a>
 </p>
 
 <h1 align="center">Roshi's Speech MCP</h1>
 
 <p align="center">
   <strong>100% Local Fast &amp; High-Quality Speech Output, Audio Generation &amp; Trigger Daemon</strong><br>
-  Antigravity Plugin · Claude Code &amp; Codex Plugin · Open MCP 2.x Server · Standalone CLI · OpenAI-Compatible Local TTS API
+  Hermes · Antigravity · Claude Code · OpenAI Codex · VS Code / Copilot · Open MCP 2.x Server · Standalone CLI · OpenAI-Compatible Local TTS API
 </p>
 
 <p align="center">
-  <a href="https://riaevangelist.github.io/roshi-speech-mcp/"><strong>Live Documentation Site</strong></a> ·
-  <a href="https://riaevangelist.github.io/roshi-speech-mcp/engines.html"><strong>Audio Samples (Kokoro, Magpie, Qwen3)</strong></a> ·
-  <a href="https://riaevangelist.github.io/roshi-speech-mcp/triggers.html"><strong>Hooks &amp; Trigger Daemon</strong></a> ·
-  <a href="https://pypi.org/project/roshi-speech-mcp/"><strong>PyPI (<code>uvx</code>)</strong></a> ·
-  <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.RIAEvangelist/roshi-speech-mcp"><strong>Official MCP Registry</strong></a> ·
-  <a href="https://glama.ai/mcp/servers/RIAEvangelist/roshi-speech-mcp"><strong>Glama</strong></a>
+  <a href="https://riaevangelist.github.io/roshi-speech-mcp/"><strong>Documentation Site</strong></a> ·
+  <a href="https://riaevangelist.github.io/roshi-speech-mcp/engines.html">Engines &amp; Samples</a> ·
+  <a href="https://riaevangelist.github.io/roshi-speech-mcp/triggers.html">Triggers &amp; Hooks</a> ·
+  <a href="https://riaevangelist.github.io/roshi-speech-mcp/tools.html">13 MCP Tools</a> ·
+  <a href="https://riaevangelist.github.io/roshi-speech-mcp/cli.html">CLI &amp; Setup</a> ·
+  <a href="https://github.com/RIAEvangelist/roshi-speech-mcp"><strong>GitHub Repository</strong></a>
 </p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-0.1.1-d4a853?style=flat-square" alt="Version 0.1.1">
+  <img src="https://img.shields.io/badge/python-%3E%3D3.10-38bdf8?style=flat-square&logo=python&logoColor=white" alt="Python >=3.10">
+  <img src="https://img.shields.io/badge/MCP-2.x%20stdio%20%2B%20HTTP-0ea5e9?style=flat-square" alt="MCP 2.x stdio + HTTP">
+  <img src="https://img.shields.io/badge/hosts-Hermes%20%7C%20Antigravity%20%7C%20Claude%20%7C%20Codex%20%7C%20VS%20Code-1e293b?style=flat-square" alt="Hermes | Antigravity | Claude | Codex | VS Code">
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square" alt="Windows | macOS | Linux">
+  <img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="MIT License">
+  <a href="https://pypi.org/project/roshi-speech-mcp/"><img src="https://img.shields.io/pypi/v/roshi-speech-mcp?color=00897B&label=PyPI" alt="PyPI"></a>
+  <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.RIAEvangelist/roshi-speech-mcp"><img src="https://img.shields.io/badge/MCP%20Registry-listed-38bdf8" alt="Official MCP Registry"></a>
+</p>
+
+<p align="center">
+  <strong>Directories &amp; Registries:</strong>
+  <a href="https://pypi.org/project/roshi-speech-mcp/"><strong>PyPI</strong></a> ·
+  <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.RIAEvangelist/roshi-speech-mcp"><strong>Official MCP Registry</strong></a> ·
+  <a href="https://glama.ai/mcp/servers/@RIAEvangelist/roshi-speech-mcp"><strong>Glama Directory</strong></a>
+</p>
+
+<p align="center">
+  <a href="https://glama.ai/mcp/servers/@RIAEvangelist/roshi-speech-mcp">
+    <img width="380" height="200" src="https://glama.ai/mcp/servers/@RIAEvangelist/roshi-speech-mcp/badge" alt="Roshi's Speech MCP on Glama" />
+  </a>
+</p>
+
+> **100% Local-First Software:** Installed and run locally on **your own machine, device, or private server** — never a cloud SaaS. All data, vaults, and credentials remain on hardware you control (defaults to `local_only`; optional Bearer-authenticated Intranet/LAN hosting is opt-in).
 
 ---
 
@@ -86,7 +112,19 @@ Just like **Roshi's Transcription MCP**, you get **fast**, **native CUDA C++**, 
 
 # Trigger over local HTTPS from any script
 Invoke-RestMethod -Uri "https://roshi.speech.local/notify" -Method Post -ContentType "application/json" -Body '{"event_type":"done","message":"Tests passed!"}'
+
+# Local-Only / Intranet (LAN) hosting controls
+roshi-speech-cli hosting status
+roshi-speech-cli hosting enable-intranet
+roshi-speech-cli hosting rotate-token
+roshi-speech-cli hosting disable-intranet
 ```
+
+## Local-Only & Opt-In Intranet (LAN) Hosting (`https://roshi.speech.local/`)
+
+- The Speech Trigger Daemon serves a live midnight-navy/gold/cyan **Voice Status & Hosting Dashboard** at `https://roshi.speech.local/`.
+- Defaults strictly to **`local_only`**. Toggle **Intranet (LAN)** access from the dashboard card, via `manage_hosting(action="status"|"enable_intranet"|"disable_intranet"|"rotate_token")`, `GET/POST /api/v1/hosting`, or `roshi-speech-cli hosting ...`.
+- Enabling Intranet auto-generates an `rsh_...` Bearer token at `~/.roshi-speech-mcp/hosting.json` (`0600` on POSIX), enforces Bearer auth on all non-loopback requests, syncs exposure policy with `https://roshi.servers.local/`, and keeps raw token reveal strictly loopback-only.
 
 <!-- ROSHI-ECOSYSTEM-INTEGRATION -->
 <!-- ROSHI-AGENT-BOARD-HERMES-V2 -->
