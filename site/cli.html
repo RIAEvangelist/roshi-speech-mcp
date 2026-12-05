@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CLI, Daemon &amp; Setup — Roshi's Speech MCP</title>
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-brand" href="index.html">
+        <img src="assets/logo.png" alt="Roshi's Speech MCP logo" width="42" height="42">
+        <span><strong>Roshi's Speech MCP</strong><small>100% Local Speech &amp; Trigger Daemon</small></span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu">
+          <span aria-hidden="true">&#9776;</span>
+          <span>Menu</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="engines.html">Engines &amp; Samples</a></li>
+          <li><a href="triggers.html">Triggers &amp; Hooks</a></li>
+          <li><a href="privacy.html">Privacy &amp; Quiet Hours</a></li>
+          <li><a href="tools.html">13 MCP Tools</a></li>
+          <li><a href="cli.html" aria-current="page">CLI &amp; Setup</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <span class="eyebrow">Standalone CLI &amp; Local API</span>
+    <h1>CLI, Trigger Daemon &amp; Setup</h1>
+    <p class="lead">Run directly from PowerShell, Bash, Task Scheduler, or any OpenAI-compatible client.</p>
+
+    <h2>1. Install &amp; Pre-Warm Models</h2>
+    <div class="code-box">
+      <button class="copy-btn" type="button" data-copy-target="#cli-setup">Copy</button>
+      <pre><code id="cli-setup"># Fast Kokoro-82M + Antigravity plugin + background trigger daemon (Windows)
+.\setup.ps1 -InstallPlugin -StartDaemon
+
+# Also install isolated CUDA GPU venv + Qwen3-TTS 1.7B CustomVoice
+.\setup.ps1 -InstallPlugin -InstallQuality -PreloadQwenModel 1.7b-custom -StartDaemon</code></pre>
+    </div>
+
+    <h2>2. Everyday CLI Commands</h2>
+    <div class="code-box">
+      <button class="copy-btn" type="button" data-copy-target="#cli-use">Copy</button>
+      <pre><code id="cli-use"># Fast speech with chime (auto-routes through warm daemon)
+.\speech-tool.ps1 speak "Deployment succeeded." --chime done
+
+# Native CUDA C++ NVIDIA Magpie 357M (NeMo-Speech.cpp)
+.\speech-tool.ps1 speak "Morning briefing ready via Magpie Aria." --profile magpie --voice Aria --speed 1.05
+
+# Attention notification
+.\speech-tool.ps1 notify attention "Antigravity needs your input."
+
+# High-quality GPU narration with natural-language style instruction
+.\speech-tool.ps1 generate "Good morning Roshi. Here is your briefing." `
+  --profile quality --voice Ryan `
+  --instruct "Speak warmly and calmly like a studio narrator" `
+  --out "$HOME\RoshiSpeech\briefing.wav" --play
+
+# Check GPU, audio devices, cached models, and daemon health
+.\speech-tool.ps1 doctor --profile all</code></pre>
+    </div>
+
+    <h2>3. OpenAI-Compatible Local TTS Endpoint</h2>
+    <div class="code-box">
+      <button class="copy-btn" type="button" data-copy-target="#cli-oai">Copy</button>
+      <pre><code id="cli-oai">curl -s -X POST http://127.0.0.1:8765/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"model":"tts-1","voice":"nova","input":"Hello from 100% local Kokoro TTS.","response_format":"mp3"}' \
+  --output hello.mp3</code></pre>
+    </div>
+  </main>
+
+  <footer>
+    MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp">GitHub</a> &middot; Part of the Roshi Local-First MCP Suite
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>

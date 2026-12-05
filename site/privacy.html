@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy, Quiet Hours &amp; Safety — Roshi's Speech MCP</title>
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-brand" href="index.html">
+        <img src="assets/logo.png" alt="Roshi's Speech MCP logo" width="42" height="42">
+        <span><strong>Roshi's Speech MCP</strong><small>100% Local Speech &amp; Trigger Daemon</small></span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu">
+          <span aria-hidden="true">&#9776;</span>
+          <span>Menu</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="engines.html">Engines &amp; Samples</a></li>
+          <li><a href="triggers.html">Triggers &amp; Hooks</a></li>
+          <li><a href="privacy.html" aria-current="page">Privacy &amp; Quiet Hours</a></li>
+          <li><a href="tools.html">13 MCP Tools</a></li>
+          <li><a href="cli.html">CLI &amp; Setup</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <span class="eyebrow">Local-First Design</span>
+    <h1>Privacy, Quiet Hours &amp; Audio Hygiene</h1>
+    <p class="lead">
+      Every word synthesized by Kokoro-82M, Qwen3-TTS, or OS speech stays on your hardware — ideal for private legal, personal,
+      and developer workflows where spoken notifications may contain sensitive context.
+    </p>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Zero Cloud Telemetry</h3>
+        <p>Once model weights are cached under <code>~/.cache/roshi-speech-mcp/</code> and HuggingFace local cache, synthesis and playback run 100% offline with zero API keys or usage tracking.</p>
+      </div>
+      <div class="card">
+        <h3>Quiet Hours &amp; Mute</h3>
+        <p>Configure overnight quiet hours (e.g. <code>23:00-07:00</code>) or toggle <code>muted=true</code> anytime via <code>manage_settings</code>. Normal updates stay silent while urgent alerts can optionally break through.</p>
+      </div>
+      <div class="card">
+        <h3>Cooldown Deduplication</h3>
+        <p>Built-in cooldown suppression prevents noisy retry loops or rapid watcher bursts from repeating the same spoken alert back to back.</p>
+      </div>
+      <div class="card">
+        <h3>Loopback Daemon Security</h3>
+        <p>The HTTP trigger daemon binds strictly to <code>127.0.0.1</code> by default and bypasses system HTTP proxies for loopback calls. Non-loopback bindings automatically require Bearer token authentication.</p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <strong>Clean Storage Outside Repos:</strong> Generated WAV/MP3 files live under <code>~/RoshiSpeech/generated/</code>, drop-folder triggers under <code>~/RoshiSpeech/inbox/</code>, and settings under <code>~/.roshi-speech-mcp/</code> so private audio never leaks into git repositories.
+    </div>
+  </main>
+
+  <footer>
+    MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp">GitHub</a> &middot; Part of the Roshi Local-First MCP Suite
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>

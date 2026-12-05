@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engines &amp; Audio Samples — Roshi's Speech MCP</title>
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-brand" href="index.html">
+        <img src="assets/logo.png" alt="Roshi's Speech MCP logo" width="42" height="42">
+        <span><strong>Roshi's Speech MCP</strong><small>100% Local Speech &amp; Trigger Daemon</small></span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu">
+          <span aria-hidden="true">&#9776;</span>
+          <span>Menu</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="engines.html" aria-current="page">Engines &amp; Samples</a></li>
+          <li><a href="triggers.html">Triggers &amp; Hooks</a></li>
+          <li><a href="privacy.html">Privacy &amp; Quiet Hours</a></li>
+          <li><a href="tools.html">13 MCP Tools</a></li>
+          <li><a href="cli.html">CLI &amp; Setup</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <span class="eyebrow">Multi-Tier Local Synthesis</span>
+    <h1>Fast &amp; High-Quality Local Speech Engines</h1>
+    <p class="lead">
+      Just like <strong>Roshi's Transcription MCP</strong>, you never have to choose between snappy alerts and studio fidelity.
+      Switch profiles per call — or let urgent alerts automatically fall back cleanly if a GPU model isn't installed yet.
+    </p>
+
+    <h2>Listen: Real Samples Generated Locally on RTX 5090</h2>
+    <div class="grid">
+      <div class="card audio-card">
+        <span class="badge badge-cyan">Fast Tier &middot; Kokoro-82M ONNX</span>
+        <h3>Blended Everyday Voice (<code>af_heart:0.7+af_bella:0.3</code>)</h3>
+        <p>Sub-second warm synthesis (~600 ms via daemon), ~350 MB footprint, zero PyTorch overhead. Ideal for attention alerts, hooks, and quick updates.</p>
+        <audio controls preload="metadata" src="assets/samples/fast-kokoro-blend.mp3">
+          Your browser does not support embedded audio playback.
+        </audio>
+        <div class="meta-row">
+          <span>Model: <code>kokoro-v1.0.onnx</code></span>
+          <span>24 kHz &middot; 6.26s</span>
+        </div>
+      </div>
+
+      <div class="card audio-card">
+        <span class="badge">Native CUDA C++ &middot; NVIDIA Magpie 357M</span>
+        <h3>NeMo-Speech.cpp Multilingual Voice (<code>Aria</code> &middot; 1.05x)</h3>
+        <p>Runs natively on GPU via <code>nemo-speech.exe</code> (shared with <strong>Roshi's Transcription MCP</strong>) — zero Python/PyTorch overhead, 5 voices (<code>Aria</code>, <code>Jason</code>, <code>John</code>, <code>Leo</code>, <code>Sofia</code>), 12 languages.</p>
+        <audio controls preload="metadata" src="assets/samples/magpie-aria-357m.mp3">
+          Your browser does not support embedded audio playback.
+        </audio>
+        <div class="meta-row">
+          <span>Model: <code>magpie_tts_multilingual_357m.f16.gguf</code></span>
+          <span>22.05 kHz &middot; NanoCodec</span>
+        </div>
+      </div>
+
+      <div class="card audio-card">
+        <span class="badge">Quality Tier &middot; Qwen3-TTS 1.7B GPU</span>
+        <h3>Expressive Studio Voice (<code>Ryan</code> + Style Instruction)</h3>
+        <p>Generated on local CUDA <code>bfloat16</code> with natural-language direction: <em>&ldquo;Speak warmly, clearly, and naturally like a helpful assistant.&rdquo;</em></p>
+        <audio controls preload="metadata" src="assets/samples/quality-qwen3-1.7b.mp3">
+          Your browser does not support embedded audio playback.
+        </audio>
+        <div class="meta-row">
+          <span>Model: <code>Qwen3-TTS-12Hz-1.7B-CustomVoice</code></span>
+          <span>24 kHz &middot; 8.80s</span>
+        </div>
+      </div>
+    </div>
+
+    <h2>Engine &amp; Profile Matrix</h2>
+    <div tabindex="0" role="region" aria-labelledby="engine-table-caption" class="table-wrapper">
+      <table>
+        <caption id="engine-table-caption">Local speech synthesis profiles, hardware requirements, and capabilities</caption>
+        <thead>
+          <tr>
+            <th>Profile</th>
+            <th>Engine</th>
+            <th>Hardware</th>
+            <th>Footprint</th>
+            <th>Best For</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th><code>instant</code></th>
+            <td data-label="Engine">OS Native (Windows SAPI / macOS <code>say</code> / <code>espeak-ng</code>)</td>
+            <td data-label="Hardware">Any CPU</td>
+            <td data-label="Footprint">0 MB download</td>
+            <td data-label="Best For">Immediate offline safety fallback before neural weights download.</td>
+          </tr>
+          <tr>
+            <th><code>fast</code> (default)</th>
+            <td data-label="Engine">Kokoro-82M (<code>kokoro-onnx</code>)</td>
+            <td data-label="Hardware">CPU or GPU (ONNX)</td>
+            <td data-label="Footprint">~350 MB (fp32) or 114 MB (int8)</td>
+            <td data-label="Best For">Crisp everyday speech, attention hooks, 50+ voices, and weighted voice blending.</td>
+          </tr>
+          <tr>
+            <th><code>magpie</code></th>
+            <td data-label="Engine">NVIDIA Magpie TTS 357M + NanoCodec (<code>NeMo-Speech.cpp</code>)</td>
+            <td data-label="Hardware">NVIDIA CUDA C++ / CPU</td>
+            <td data-label="Footprint">~600 MB GGUF (zero Python venv)</td>
+            <td data-label="Best For">Fast native GPU voices (<code>Aria</code>, <code>Jason</code>, <code>John</code>, <code>Leo</code>, <code>Sofia</code>) across 12 languages using the same runtime as Transcription MCP.</td>
+          </tr>
+          <tr>
+            <th><code>quality</code></th>
+            <td data-label="Engine">Qwen3-TTS <code>1.7B</code> / <code>0.6B</code> CustomVoice</td>
+            <td data-label="Hardware">NVIDIA CUDA GPU (isolated venv)</td>
+            <td data-label="Footprint">Isolated <code>venv-quality</code></td>
+            <td data-label="Best For">Studio-grade briefings and expressive emotion/pacing via natural-language <code>instruct</code>.</td>
+          </tr>
+          <tr>
+            <th><code>design</code></th>
+            <td data-label="Engine">Qwen3-TTS <code>1.7B-VoiceDesign</code></td>
+            <td data-label="Hardware">NVIDIA CUDA GPU</td>
+            <td data-label="Footprint">On-demand HF cache</td>
+            <td data-label="Best For">Inventing brand-new personas purely from a plain-English description.</td>
+          </tr>
+          <tr>
+            <th><code>clone</code></th>
+            <td data-label="Engine">Qwen3-TTS <code>1.7B-Base</code> / <code>0.6B-Base</code></td>
+            <td data-label="Hardware">NVIDIA CUDA GPU</td>
+            <td data-label="Footprint">On-demand HF cache</td>
+            <td data-label="Best For">3-second zero-shot voice cloning from any local WAV/MP3 reference clip.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Built-In Procedural Chimes &amp; Smart Text Prep</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Zero-Asset Earcon Chimes</h3>
+        <p>Pure-Python soft harmonic bell synthesis (<code>attention</code>, <code>question</code>, <code>done</code>, <code>success</code>, <code>error</code>, <code>alert</code>, <code>warning</code>, <code>ping</code>, <code>progress</code>) prepended automatically before spoken alerts.</p>
+      </div>
+      <div class="card">
+        <h3>Natural Markdown Cleaning</h3>
+        <p>Strips fenced code blocks, raw URLs, markdown syntax, and long Windows paths into concise spoken phrases so agents never read backticks or URLs aloud.</p>
+      </div>
+      <div class="card">
+        <h3>Automatic VRAM Hygiene</h3>
+        <p>The isolated Qwen3-TTS GPU worker stays warm across rapid briefings and automatically unloads itself after 5 minutes of idle time (or instantly via <code>stop_speaking(unload_gpu=True)</code>).</p>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp">GitHub</a> &middot; Part of the Roshi Local-First MCP Suite
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Triggers, Hooks &amp; Briefings — Roshi's Speech MCP</title>
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-brand" href="index.html">
+        <img src="assets/logo.png" alt="Roshi's Speech MCP logo" width="42" height="42">
+        <span><strong>Roshi's Speech MCP</strong><small>100% Local Speech &amp; Trigger Daemon</small></span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu">
+          <span aria-hidden="true">&#9776;</span>
+          <span>Menu</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="engines.html">Engines &amp; Samples</a></li>
+          <li><a href="triggers.html" aria-current="page">Triggers &amp; Hooks</a></li>
+          <li><a href="privacy.html">Privacy &amp; Quiet Hours</a></li>
+          <li><a href="tools.html">13 MCP Tools</a></li>
+          <li><a href="cli.html">CLI &amp; Setup</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <span class="eyebrow">External Triggers &amp; Attention Alerts</span>
+    <h1>Triggered by Anything, Spoken in Order</h1>
+    <p class="lead">
+      Whether an Antigravity turn finishes, a Signal message arrives, a Pixel voice note syncs, or a nightly build script completes,
+      every caller feeds into one warm local daemon with a serialized, priority-aware speaker queue.
+    </p>
+
+    <figure class="feature-figure">
+      <img src="assets/roshi-spoken-briefing.png" alt="Roshi listening hands-free over tea in his dark-wood acoustic study as his computer delivers a glowing cyan-and-gold spoken briefing and chime notification">
+      <figcaption>
+        Hands-free local briefings: one shared playback queue prevents overlapping voices even when multiple agents, hooks, and background watchers fire together.
+      </figcaption>
+    </figure>
+
+    <div class="grid">
+      <div class="card">
+        <span class="badge">Antigravity Hooks</span>
+        <h3>Automatic Attention Hooks</h3>
+        <p>Non-blocking <code>hooks.json</code> + <code>run_hook.py</code> returns in &lt;50 ms while alerting you asynchronously when:</p>
+        <ul>
+          <li><code>ask_question</code> — Agent asks you a question</li>
+          <li><code>stop_done</code> — Long task finished and idle</li>
+          <li><code>stop_error</code> / <code>stop_limit</code> — Needs attention</li>
+          <li><code>tool_error</code> — Optional tool failure alert</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <span class="badge badge-cyan">Localhost HTTP + OpenAI</span>
+        <h3>Warm Local Trigger Daemon</h3>
+        <p>Runs locally on <code>http://127.0.0.1:8765</code> keeping Kokoro-82M warm in memory:</p>
+        <ul>
+          <li><code>POST /speak</code> &amp; <code>POST /notify</code></li>
+          <li><code>POST /chime</code>, <code>POST /play</code>, <code>POST /stop</code></li>
+          <li><code>POST /v1/audio/speech</code> — drop-in OpenAI TTS API (<code>tts-1</code> &rarr; Kokoro, <code>tts-1-hd</code> &rarr; Qwen3)</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <span class="badge">Zero-Code Automations</span>
+        <h3>Drop-Folder Inbox Watcher</h3>
+        <p>Drop any <code>.txt</code> or <code>.json</code> file into <code>~/RoshiSpeech/inbox/</code> from batch scripts, cron, or Task Scheduler. The daemon speaks it within 500 ms and archives it to <code>inbox/processed/</code>.</p>
+      </div>
+    </div>
+
+    <h2>Wire Into Roshi's Recorder MCP &amp; Signal MCP</h2>
+    <div class="code-box">
+      <button class="copy-btn" type="button" data-copy-target="#cmd-watch">Copy</button>
+      <pre><code id="cmd-watch"># Recorder MCP watch rule command action (new Pixel voice note synced):
+powershell -NoProfile -File "$HOME\.gemini\config\plugins\roshi-speech-mcp\speech-tool.ps1" notify attention "New Google Recorder note: {title}"
+
+# Signal MCP watch rule command action (priority message arrived):
+powershell -NoProfile -File "$HOME\.gemini\config\plugins\roshi-speech-mcp\speech-tool.ps1" notify attention "New Signal message from {sender}: {preview}"
+
+# Drop-folder trigger from any script:
+Set-Content -Path "$HOME\RoshiSpeech\inbox\alert.txt" -Value "Backup completed successfully."</code></pre>
+    </div>
+  </main>
+
+  <footer>
+    MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp">GitHub</a> &middot; Part of the Roshi Local-First MCP Suite
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>

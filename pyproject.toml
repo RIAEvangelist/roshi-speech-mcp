@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roshi-speech-mcp"
+version = "0.1.0"
+description = "Roshi's Speech MCP — 100% local fast (Kokoro-82M) & high-quality GPU (Qwen3-TTS) speech output, voice design/cloning, audio generation, procedural chimes, Antigravity attention hooks, and local HTTP/OpenAI/drop-folder trigger daemon."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10,<3.14"
+authors = [
+    { name = "RIAEvangelist (Roshi)" },
+]
+keywords = [
+    "tts",
+    "text-to-speech",
+    "speech",
+    "kokoro",
+    "qwen3-tts",
+    "voice-cloning",
+    "audio",
+    "notifications",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "antigravity",
+    "claude",
+    "codex",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+dependencies = [
+    "mcp>=2.0.0",
+    "kokoro-onnx>=0.4.9",
+    "sounddevice>=0.5.0",
+    "soundfile>=0.12.0",
+    "imageio-ffmpeg>=0.5.1",
+    "numpy>=2.0.0",
+]
+
+[project.urls]
+Homepage = "https://riaevangelist.github.io/roshi-speech-mcp/"
+Documentation = "https://riaevangelist.github.io/roshi-speech-mcp/"
+Repository = "https://github.com/RIAEvangelist/roshi-speech-mcp"
+Issues = "https://github.com/RIAEvangelist/roshi-speech-mcp/issues"
+
+[project.scripts]
+roshi-speech-mcp = "speech_mcp.server:main"
+roshi-speech-cli = "speech_mcp.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["speech_mcp*"]

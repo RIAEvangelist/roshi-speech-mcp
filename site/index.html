@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Roshi's Speech MCP — 100% Local Fast &amp; High-Quality Speech Output</title>
+  <meta property="og:title" content="Roshi's Speech MCP">
+  <meta property="og:description" content="100% local fast (Kokoro-82M) & high-quality GPU (Qwen3-TTS) speech output, voice design/cloning, procedural chimes, Antigravity attention hooks, and local HTTP/OpenAI/drop-folder trigger daemon.">
+  <meta property="og:image" content="assets/og-preview.jpg">
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-brand" href="index.html">
+        <img src="assets/logo.png" alt="Roshi's Speech MCP logo" width="42" height="42">
+        <span><strong>Roshi's Speech MCP</strong><small>100% Local Speech &amp; Trigger Daemon</small></span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu">
+          <span aria-hidden="true">&#9776;</span>
+          <span>Menu</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="index.html" aria-current="page">Overview</a></li>
+          <li><a href="engines.html">Engines &amp; Samples</a></li>
+          <li><a href="triggers.html">Triggers &amp; Hooks</a></li>
+          <li><a href="privacy.html">Privacy &amp; Quiet Hours</a></li>
+          <li><a href="tools.html">13 MCP Tools</a></li>
+          <li><a href="cli.html">CLI &amp; Setup</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <img class="hero-banner" src="assets/roshi-speech-mcp-header.png" alt="Roshi's Speech MCP Hero Banner — Roshi meditating in a warm dark acoustic voice studio with glowing speaker medallion and soundwaves">
+      <div class="hero-body">
+        <span class="eyebrow">Open MCP 2.x Server &middot; Antigravity &middot; Claude &middot; Codex &middot; OpenAI-Compatible Local API</span>
+        <h1>A Calm, 100% Local Voice for Your Agents &amp; Automations</h1>
+        <p class="lead">
+          Let your machine speak to you when builds finish, when an agent needs your attention, or when a watch rule fires —
+          with <strong>fast Kokoro-82M</strong> everyday speech, <strong>native CUDA C++ NVIDIA Magpie 357M</strong>
+          (<code>NeMo-Speech.cpp</code>), and <strong>high-quality GPU Qwen3-TTS</strong> (style control, Voice Design &amp;
+          3-second cloning), procedural chimes, and one serialized non-overlapping speaker queue.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="engines.html">Hear Fast vs. Quality Samples</a>
+          <a class="btn" href="triggers.html">Triggers &amp; Hooks</a>
+          <a class="btn" href="cli.html">Install &amp; Setup</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid" aria-label="Documentation sections">
+      <a class="card" href="engines.html">
+        <span class="badge">Multi-Tier TTS</span>
+        <h3>Fast, Magpie &amp; Quality Engines &rarr;</h3>
+        <p>Compare instant OS fallback, fast Kokoro-82M ONNX, native CUDA C++ NVIDIA Magpie 357M (<code>Aria</code>/<code>Jason</code>/<code>Sofia</code>), and expressive Qwen3-TTS 1.7B with live audio samples.</p>
+      </a>
+      <a class="card" href="triggers.html">
+        <span class="badge badge-cyan">Automations</span>
+        <h3>Spoken Briefings, Hooks &amp; Daemon &rarr;</h3>
+        <p>Antigravity lifecycle hooks, warm localhost HTTP + OpenAI <code>/v1/audio/speech</code> daemon, drop-folder inbox, and Recorder/Signal watch rules.</p>
+      </a>
+      <a class="card" href="privacy.html">
+        <span class="badge">Local-First</span>
+        <h3>Privacy, Quiet Hours &amp; Safety &rarr;</h3>
+        <p>Zero cloud uploads, loopback-only trigger security, quiet-hours suppression, mute toggle, cooldown deduplication, and idle VRAM unloading.</p>
+      </a>
+      <a class="card" href="tools.html">
+        <span class="badge badge-cyan">Reference</span>
+        <h3>All 13 MCP Tools &rarr;</h3>
+        <p>Filterable reference covering speaking, attention notifications, audio generation, voice profiles, device routing, daemon control, and hooks.</p>
+      </a>
+    </section>
+
+    <section id="quick-install">
+      <h2>Quick Install</h2>
+      <div class="tabs" role="tablist" aria-label="Install methods">
+        <button class="tab-btn" type="button" role="tab" id="tab-win" aria-selected="true" data-install-tab="win">Windows Plugin</button>
+        <button class="tab-btn" type="button" role="tab" id="tab-uvx" aria-selected="false" tabindex="-1" data-install-tab="uvx">Claude / Cursor / uvx</button>
+        <button class="tab-btn" type="button" role="tab" id="tab-codex" aria-selected="false" tabindex="-1" data-install-tab="codex">OpenAI Codex</button>
+        <button class="tab-btn" type="button" role="tab" id="tab-http" aria-selected="false" tabindex="-1" data-install-tab="http">HTTP Trigger</button>
+      </div>
+      <div class="code-box" role="tabpanel" aria-labelledby="tab-win" data-install-panel="win">
+        <button class="copy-btn" type="button" data-copy-target="#cmd-win">Copy</button>
+        <pre><code id="cmd-win">.\setup.ps1 -InstallPlugin -StartDaemon
+# Add high-quality GPU Qwen3-TTS (RTX CUDA):
+.\setup.ps1 -InstallPlugin -InstallQuality -PreloadQwenModel 1.7b-custom -StartDaemon</code></pre>
+      </div>
+      <div class="code-box" role="tabpanel" aria-labelledby="tab-uvx" data-install-panel="uvx" hidden="until-found">
+        <button class="copy-btn" type="button" data-copy-target="#cmd-uvx">Copy</button>
+        <pre><code id="cmd-uvx">{
+  "mcpServers": {
+    "roshi-speech-mcp": { "command": "uvx", "args": ["roshi-speech-mcp"] }
+  }
+}</code></pre>
+      </div>
+      <div class="code-box" role="tabpanel" aria-labelledby="tab-codex" data-install-panel="codex" hidden="until-found">
+        <button class="copy-btn" type="button" data-copy-target="#cmd-codex">Copy</button>
+        <pre><code id="cmd-codex">codex mcp add roshi-speech-mcp -- uvx roshi-speech-mcp</code></pre>
+      </div>
+      <div class="code-box" role="tabpanel" aria-labelledby="tab-http" data-install-panel="http" hidden="until-found">
+        <button class="copy-btn" type="button" data-copy-target="#cmd-http">Copy</button>
+        <pre><code id="cmd-http">Invoke-RestMethod -Uri "http://127.0.0.1:8765/notify" -Method Post `
+  -ContentType "application/json" `
+  -Body '{"event_type":"attention","message":"Build finished and ready for review."}'</code></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp">GitHub</a> &middot; Part of the Roshi Local-First MCP Suite
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
