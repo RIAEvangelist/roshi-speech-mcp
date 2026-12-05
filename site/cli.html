@@ -71,7 +71,7 @@
     <h2>3. OpenAI-Compatible Local TTS Endpoint</h2>
     <div class="code-box">
       <button class="copy-btn" type="button" data-copy-target="#cli-oai">Copy</button>
-      <pre><code id="cli-oai">curl -s -X POST http://127.0.0.1:8765/v1/audio/speech \
+      <pre><code id="cli-oai">curl -s -X POST https://roshi.speech.local/v1/audio/speech \
   -H "Content-Type: application/json" \
   -d '{"model":"tts-1","voice":"nova","input":"Hello from 100% local Kokoro TTS.","response_format":"mp3"}' \
   --output hello.mp3</code></pre>

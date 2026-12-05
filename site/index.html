@@ -63,7 +63,7 @@
       <a class="card" href="triggers.html">
         <span class="badge badge-cyan">Automations</span>
         <h3>Spoken Briefings, Hooks &amp; Daemon &rarr;</h3>
-        <p>Antigravity lifecycle hooks, warm localhost HTTP + OpenAI <code>/v1/audio/speech</code> daemon, drop-folder inbox, and Recorder/Signal watch rules.</p>
+        <p>Antigravity lifecycle hooks, warm <code>https://roshi.speech.local</code> + OpenAI <code>/v1/audio/speech</code> daemon, drop-folder inbox, and Recorder/Signal watch rules.</p>
       </a>
       <a class="card" href="privacy.html">
         <span class="badge">Local-First</span>
@@ -105,7 +105,7 @@
       </div>
       <div class="code-box" role="tabpanel" aria-labelledby="tab-http" data-install-panel="http" hidden="until-found">
         <button class="copy-btn" type="button" data-copy-target="#cmd-http">Copy</button>
-        <pre><code id="cmd-http">Invoke-RestMethod -Uri "http://127.0.0.1:8765/notify" -Method Post `
+        <pre><code id="cmd-http">Invoke-RestMethod -Uri "https://roshi.speech.local/notify" -Method Post `
   -ContentType "application/json" `
   -Body '{"event_type":"attention","message":"Build finished and ready for review."}'</code></pre>
       </div>

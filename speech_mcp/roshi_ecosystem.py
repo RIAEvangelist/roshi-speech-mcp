@@ -1,55 +1,120 @@
 """Zero-dependency Roshi / TWiN ecosystem discovery & Server/Model Manager integration.
 
 Behavior:
-  - Automatically detects if `roshi-server-manager-mcp` (http://127.0.0.1:8790) is running and
-    self-registers this MCP's service, port, and canonical `roshi.<service>.local` hostname.
+  - Automatically detects if `roshi-server-manager-mcp` (https://roshi.servers.local) is running and
+    self-registers this MCP's service, port, and canonical `https://roshi.<service>.local` URL.
+  - Uses `ProxyHandler({})` and trusts `~/.roshi-server-manager-mcp/certs/roshi-local-ca.crt` (when
+    present) so `.local` HTTPS calls bypass system HTTP proxies cleanly across OSes.
+  - Falls back silently to internal loopback HTTP only when `https://roshi.<service>.local` is
+    unreachable on a fresh host without Server Manager TLS.
   - If the user opts NOT to install `roshi-server-manager-mcp` (or `roshi-model-manager-mcp` /
     sibling Roshi MCPs), degrades gracefully with zero errors and continues standalone.
-  - The moment `roshi-server-manager-mcp` becomes available later, subsequent startups or doctor
-    calls automatically register and use it.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import ssl
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
-SERVER_MANAGER_URL = os.environ.get("ROSHI_SERVER_MANAGER_URL", "http://127.0.0.1:8790").rstrip("/")
-MODEL_MANAGER_URL = os.environ.get("ROSHI_MODEL_MANAGER_URL", "http://127.0.0.1:8780").rstrip("/")
-SPEECH_DAEMON_URL = os.environ.get("ROSHI_SPEECH_DAEMON_URL", "http://127.0.0.1:8765").rstrip("/")
-AGENT_BOARD_URL = os.environ.get("ROSHI_AGENT_BOARD_URL", "http://127.0.0.1:8785").rstrip("/")
+SERVER_MANAGER_URL = os.environ.get("ROSHI_SERVER_MANAGER_URL", "https://roshi.servers.local").rstrip("/")
+MODEL_MANAGER_URL = os.environ.get("ROSHI_MODEL_MANAGER_URL", "https://roshi.models.local").rstrip("/")
+SPEECH_DAEMON_URL = os.environ.get("ROSHI_SPEECH_DAEMON_URL", "https://roshi.speech.local").rstrip("/")
+AGENT_BOARD_URL = os.environ.get("ROSHI_AGENT_BOARD_URL", "https://roshi.board.local").rstrip("/")
+ENVIRONMENT_URL = os.environ.get("ROSHI_ENVIRONMENT_URL", "https://roshi.env.local").rstrip("/")
 
-# Always bypass system/env HTTP proxies for local loopback communication
-_LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+ROSHI_LOCAL_CA_PATH = Path.home() / ".roshi-server-manager-mcp" / "certs" / "roshi-local-ca.crt"
+
+_INTERNAL_FALLBACK_PORTS: dict[str, int] = {
+    "roshi.servers.local": 8790,
+    "roshi.models.local": 8780,
+    "roshi.board.local": 8785,
+    "roshi.speech.local": 8765,
+    "roshi.env.local": 8795,
+    "roshi.onelegal.local": 8794,
+}
+
+_LOCAL_OPENER_CACHE: tuple[float | None, urllib.request.OpenerDirector] | None = None
+
+
+def _build_local_ssl_context() -> ssl.SSLContext:
+    ctx = ssl.create_default_context()
+    if ROSHI_LOCAL_CA_PATH.exists():
+        try:
+            ctx.load_verify_locations(cafile=str(ROSHI_LOCAL_CA_PATH))
+        except Exception:
+            pass
+    return ctx
+
+
+def get_local_opener() -> urllib.request.OpenerDirector:
+    """Return a proxy-bypassing urllib opener trusting Roshi's local CA cert when present."""
+    global _LOCAL_OPENER_CACHE
+    try:
+        mtime: float | None = ROSHI_LOCAL_CA_PATH.stat().st_mtime if ROSHI_LOCAL_CA_PATH.exists() else None
+    except OSError:
+        mtime = None
+    if _LOCAL_OPENER_CACHE is None or _LOCAL_OPENER_CACHE[0] != mtime:
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            urllib.request.HTTPSHandler(context=_build_local_ssl_context()),
+        )
+        _LOCAL_OPENER_CACHE = (mtime, opener)
+    return _LOCAL_OPENER_CACHE[1]
+
+
+# Backwards-compatible alias
+_LOCAL_OPENER = get_local_opener()
 
 CANONICAL_HOSTNAMES: dict[str, str] = {
     "roshi-server-manager-mcp": "roshi.servers.local",
     "roshi-model-manager-mcp": "roshi.models.local",
     "roshi-agent-board-mcp": "roshi.board.local",
     "roshi-speech-mcp": "roshi.speech.local",
+    "roshi-environment-mcp": "roshi.env.local",
     "roshi-recorder-mcp": "roshi.recorder.local",
     "roshi-signal-mcp": "roshi.signal.local",
     "roshi-google-chat-mcp": "roshi.chat.local",
     "roshi-google-messages-mcp": "roshi.messages.local",
     "roshi-transcription-mcp": "roshi.transcription.local",
+    "roshi-one-legal-mcp": "roshi.onelegal.local",
 }
+
+
+def _fallback_loopback_url(url: str) -> str | None:
+    """Return silent internal loopback HTTP fallback URL for canonical https://roshi.*.local URLs."""
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or host not in _INTERNAL_FALLBACK_PORTS:
+        return None
+    port = _INTERNAL_FALLBACK_PORTS[host]
+    path = parsed.path or ""
+    query = f"?{parsed.query}" if parsed.query else ""
+    return f"http://127.0.0.1:{port}{path}{query}"
 
 
 def _http_json(method: str, url: str, payload: dict[str, Any] | None = None, timeout: float = 0.6) -> dict[str, Any] | None:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if data is not None else {}
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with _LOCAL_OPENER.open(req, timeout=timeout) as resp:
-            if 200 <= resp.status < 300:
-                return json.loads(resp.read().decode("utf-8"))
-    except Exception:
-        return None
+    opener = get_local_opener()
+    urls = [url]
+    fallback = _fallback_loopback_url(url)
+    if fallback:
+        urls.append(fallback)
+    for target in urls:
+        req = urllib.request.Request(target, data=data, headers=headers, method=method)
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                if 200 <= resp.status < 300:
+                    return json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            continue
     return None
 
 
@@ -113,21 +178,22 @@ def register_with_server_manager(
     tags: list[str] | None = None,
 ) -> dict[str, Any]:
     """Self-register this Roshi MCP with `roshi-server-manager-mcp` when present; no-op cleanly if absent."""
-    alias = local_hostname[:-6] + ".localhost" if local_hostname.endswith(".local") else f"{local_hostname}.localhost"
+    canonical_url = f"https://{local_hostname}"
     if not is_server_manager_running():
         return {
             "registered": False,
             "server_manager_online": False,
             "opted_out_ok": True,
+            "url": canonical_url,
             "local_hostname": local_hostname,
-            "localhost_alias": alias,
             "recommendation": (
                 "Optional: install roshi-server-manager-mcp for centralized server/port management, "
-                f"{local_hostname} hostname routing, traffic monitoring, and Keisaku security alerts. "
+                f"{canonical_url} hostname routing, traffic monitoring, and Keisaku security alerts. "
                 "Continuing standalone without it."
             ),
         }
 
+    eff_health = health_url or (f"{canonical_url}/health" if port else "")
     payload: dict[str, Any] = {
         "server_id": server_id,
         "name": name,
@@ -139,7 +205,7 @@ def register_with_server_manager(
         "category": category,
         "avatar_kind": "preset",
         "avatar_value": avatar_preset,
-        "health_url": health_url,
+        "health_url": eff_health,
         "tags": list(tags or ["roshi-mcp", "twin"]),
         "managed": False,
         "allow_port_conflict": True,
@@ -149,8 +215,8 @@ def register_with_server_manager(
         "registered": bool(res and res.get("status") == "ok"),
         "server_manager_online": True,
         "server_manager_url": SERVER_MANAGER_URL,
+        "url": canonical_url,
         "local_hostname": local_hostname,
-        "localhost_alias": alias,
     }
 
 
@@ -189,8 +255,8 @@ def ecosystem_status(
     )
     ab_up = is_agent_board_running()
     out: dict[str, Any] = {
+        "url": f"https://{local_hostname}",
         "local_hostname": local_hostname,
-        "localhost_alias": sm["localhost_alias"],
         "server_manager": sm,
         "agent_board": {
             "online": ab_up,
@@ -200,7 +266,7 @@ def ecosystem_status(
             "recommendation": (
                 ""
                 if ab_up
-                else "Optional: install/start roshi-agent-board-mcp (roshi.board.local) for cross-AI, cross-project, and Git-synced cross-machine/team messaging & handoffs."
+                else "Optional: install/start roshi-agent-board-mcp (https://roshi.board.local) for cross-AI, cross-project, and Git-synced cross-machine/team messaging & handoffs."
             ),
         },
     }

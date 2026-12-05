@@ -34,7 +34,7 @@ Connects Antigravity (and Codex, Claude Code, Claude Desktop, or any external sc
 
 ## 4. Triggering From Other Systems (Daemon, Hooks, Watch Rules, Scripts)
 
-- **Warm Local Trigger Daemon**: Call `manage_trigger_daemon(action="start")` to run the localhost server (`http://127.0.0.1:8765`) + drop-folder inbox (`~/RoshiSpeech/inbox/`).
+- **Warm Local Trigger Daemon**: Call `manage_trigger_daemon(action="start")` to run the local trigger daemon (`https://roshi.speech.local`) + drop-folder inbox (`~/RoshiSpeech/inbox/`).
   - Keeps models warm in memory and serializes audio from every agent, hook, script, and MCP into one clean non-overlapping speaker queue.
   - Exposes `POST /speak`, `POST /notify`, `POST /chime`, `POST /play`, `POST /generate`, `POST /stop`, AND an **OpenAI-compatible `POST /v1/audio/speech`** endpoint (`model="tts-1"` -> Kokoro fast; `model="tts-1-hd"` -> Qwen3 quality).
   - Drop any `.txt` or `.json` file into `~/RoshiSpeech/inbox/` from any batch script, cron job, or automation to speak it immediately.
@@ -43,10 +43,10 @@ Connects Antigravity (and Codex, Claude Code, Claude Desktop, or any external sc
 
 <!-- ROSHI-ECOSYSTEM-INTEGRATION -->
 <!-- ROSHI-AGENT-BOARD-HERMES-V2 -->
-## Roshi / TWiN Ecosystem & Hostname (`roshi.speech.local`)
+## Roshi / TWiN Ecosystem & Hostname (`https://roshi.speech.local`)
 
-- Canonical local hostname: `roshi.speech.local` (prefers `roshi-server-manager-mcp` when installed; degrades cleanly standalone if declined).
-- Inter-agent / inter-project / cross-machine communication: prefers `roshi-agent-board-mcp` (`http://127.0.0.1:8785` / `roshi.board.local`, plus Git-backed sync boards).
-- **Local AI Models (`roshi-model-manager-mcp`):** Prefers `roshi.models.local` (`http://127.0.0.1:8780`) for shared GPU VRAM leases and local model reuse when installed; runs standalone if declined.
+- Canonical local URL: `https://roshi.speech.local` (prefers `roshi-server-manager-mcp` at `https://roshi.servers.local` when installed; degrades cleanly standalone if declined).
+- Inter-agent / inter-project / cross-machine communication: prefers `roshi-agent-board-mcp` (`https://roshi.board.local`, plus Git-backed sync boards).
+- **Local AI Models (`roshi-model-manager-mcp`):** Prefers `https://roshi.models.local` for shared GPU VRAM leases and local model reuse when installed; runs standalone if declined.
 - First-class support across **Hermes**, **OpenClaw**, **goose**, **Cline**, **Continue**, **VS Code / GitHub Copilot**, **Antigravity**, **Codex**, and **Claude Code**.
 - Preferred sibling Roshi MCPs: `roshi-server-manager-mcp`, `roshi-model-manager-mcp`, `roshi-agent-board-mcp`.

@@ -47,7 +47,7 @@ Just like **Roshi's Transcription MCP**, you get **fast**, **native CUDA C++**, 
 
 1. **MCP Tools** (`speak`, `notify`, `generate_audio`, `play_audio`, `stop_speaking`, `manage_voice_profiles`, `manage_settings`, `manage_trigger_daemon`, `manage_hooks`).
 2. **Antigravity Lifecycle Hooks** (`hooks.json` + `run_hook.py`): Non-blocking spoken alerts when Antigravity asks a question (`ask_question`), hits an error, pauses at a limit, or finishes a turn. Toggle anytime with `manage_hooks(action="enable"|"disable")`.
-3. **Warm Local Trigger Daemon (`http://127.0.0.1:8765`)**:
+3. **Warm Local Trigger Daemon (`https://roshi.speech.local`)**:
    - Keeps models warm in memory and serializes audio from all callers into one priority queue (with `interrupt=True`, quiet hours, mute toggle, and cooldown deduplication).
    - `POST /speak`, `POST /notify`, `POST /chime`, `POST /play`, `POST /generate`, `POST /stop`, `GET /health`.
    - **OpenAI-Compatible `POST /v1/audio/speech`** (`tts-1` -> Kokoro fast; `tts-1-hd` -> Qwen3-TTS quality) so Open WebUI, Home Assistant, n8n, or any OpenAI TTS client works 100% locally.
@@ -84,19 +84,19 @@ Just like **Roshi's Transcription MCP**, you get **fast**, **native CUDA C++**, 
 # High-quality GPU narration with style instruction
 .\speech-tool.ps1 generate "Welcome to your morning briefing." --profile quality --voice Ryan --instruct "Speak warmly and calmly like a studio narrator" --out "$HOME\RoshiSpeech\briefing.wav" --play
 
-# Trigger over localhost HTTP from any script
-Invoke-RestMethod -Uri "http://127.0.0.1:8765/notify" -Method Post -ContentType "application/json" -Body '{"event_type":"done","message":"Tests passed!"}'
+# Trigger over local HTTPS from any script
+Invoke-RestMethod -Uri "https://roshi.speech.local/notify" -Method Post -ContentType "application/json" -Body '{"event_type":"done","message":"Tests passed!"}'
 ```
 
 <!-- ROSHI-ECOSYSTEM-INTEGRATION -->
 <!-- ROSHI-AGENT-BOARD-HERMES-V2 -->
-## Roshi & TWiN Local MCP Ecosystem (`roshi.speech.local`)
+## Roshi & TWiN Local MCP Ecosystem (`https://roshi.speech.local`)
 
 - **First-Class Open-Source & Local AI Support:** Works out of the box with **Hermes**, **OpenClaw**, **goose**, **Cline**, **Continue**, **VS Code / GitHub Copilot**, **Ollama / local open-source stacks**, **Antigravity**, **Codex**, and **Claude Code** via standard `stdio` MCP (`bootstrap_mcp.py`) with zero vendor lock-in.
-- **Canonical Local Hostname:** `roshi.speech.local` (zero-config browser alias: `roshi.speech.localhost`)
-- **Server Manager Preference (`roshi-server-manager-mcp`):** Automatically detects and registers with `roshi.servers.local` (`http://127.0.0.1:8790`) whenever installed, and proceeds gracefully standalone if you opt not to install it.
-- **Agent Board Preference (`roshi-agent-board-mcp`):** Prefers `roshi.board.local` (`http://127.0.0.1:8785`, plus optional Git-backed sync boards) for all inter-task, inter-project, inter-agent, inter-system, and cross-machine/team communication, notifications, handoffs, and resource locks.
-- **Local AI Models (`roshi-model-manager-mcp`):** Prefers `roshi.models.local` (`http://127.0.0.1:8780`) for shared GPU VRAM leases and local model reuse when installed; runs standalone if declined.
+- **Canonical Local URL:** `https://roshi.speech.local` (internal daemon port 8765)
+- **Server Manager Preference (`roshi-server-manager-mcp`):** Automatically detects and registers with `https://roshi.servers.local` whenever installed, and proceeds gracefully standalone if you opt not to install it.
+- **Agent Board Preference (`roshi-agent-board-mcp`):** Prefers `https://roshi.board.local` (plus optional Git-backed sync boards) for all inter-task, inter-project, inter-agent, inter-system, and cross-machine/team communication, notifications, handoffs, and resource locks.
+- **Local AI Models (`roshi-model-manager-mcp`):** Prefers `https://roshi.models.local` for shared GPU VRAM leases and local model reuse when installed; runs standalone if declined.
 - **Preferred Sibling Roshi MCPs:** `roshi-server-manager-mcp`, `roshi-model-manager-mcp`, `roshi-agent-board-mcp`
 
 ### Multi-Host Install (Hermes · VS Code / GitHub Copilot · OpenClaw · goose · Antigravity · Codex · Claude Code)

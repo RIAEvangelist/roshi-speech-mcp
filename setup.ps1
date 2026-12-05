@@ -92,7 +92,7 @@ if ($InstallQuality) {
 }
 
 if ($StartDaemon) {
-    Write-Host "==> Starting local speech trigger daemon (http://127.0.0.1:8765)..." -ForegroundColor Cyan
+    Write-Host "==> Starting local speech trigger daemon (https://roshi.speech.local)..." -ForegroundColor Cyan
     & $VenvPy -m speech_mcp.cli daemon-start
 }
 

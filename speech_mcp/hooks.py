@@ -11,6 +11,7 @@ from typing import Any
 
 from .config import ConfigStore, _atomic_write_json, get_inbox_dir
 from .daemon import try_dispatch_to_daemon
+from .roshi_ecosystem import SPEECH_DAEMON_URL
 
 DEFAULT_HOOK_EVENTS = ["ask_question", "stop_done", "stop_error", "stop_limit"]
 ALL_HOOK_EVENTS = ["ask_question", "tool_error", "stop_done", "stop_error", "stop_limit"]
@@ -197,9 +198,8 @@ def write_plugin_hooks_file(plugin_dir: Path, enabled: bool = True) -> Path:
 
 def get_external_trigger_snippets(config: ConfigStore | None = None) -> dict[str, Any]:
     """Return copy-pasteable trigger commands for Recorder MCP, Signal MCP, PowerShell, curl, OpenAI apps, and drop-folder."""
-    cfg = config or ConfigStore()
-    settings = cfg.load_settings()
-    base_url = f"http://{settings.daemon_host}:{settings.daemon_port}"
+    _ = config
+    base_url = SPEECH_DAEMON_URL
     inbox = str(get_inbox_dir())
     plugin_root = Path.home() / ".gemini" / "config" / "plugins" / "roshi-speech-mcp"
     tool_ps1 = str(plugin_root / "speech-tool.ps1")

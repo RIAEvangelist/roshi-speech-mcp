@@ -8,7 +8,7 @@ Capabilities:
     natural-language Voice Design, 3-second zero-shot voice cloning, auto-VRAM idle unloading)
 - Procedural earcon chimes (attention, question, done, success, error, alert, warning, ping)
 - Serialized priority playback queue preventing overlapping speech across concurrent agents/triggers
-- Local Trigger Daemon (127.0.0.1 HTTP API + OpenAI /v1/audio/speech + drop-folder inbox watcher)
+- Local Trigger Daemon (https://roshi.speech.local + OpenAI /v1/audio/speech + drop-folder inbox watcher)
 - Antigravity lifecycle hooks + copy-pasteable trigger snippets for Recorder MCP, Signal MCP, and scripts
 """
 
@@ -610,7 +610,7 @@ def manage_settings(
 @mcp.tool(
     title="Manage Local Speech Trigger Daemon",
     description=(
-        "Start, stop, or inspect the persistent local Speech Trigger Daemon (http://127.0.0.1:8765 "
+        "Start, stop, or inspect the persistent local Speech Trigger Daemon (https://roshi.speech.local "
         "+ OpenAI-compatible /v1/audio/speech + ~/RoshiSpeech/inbox/ drop-folder watcher). "
         "Keeps models warm in memory and serializes audio from Antigravity, hooks, Recorder MCP, "
         "Signal MCP, PowerShell scripts, and external apps into one clean non-overlapping speaker queue."
@@ -745,7 +745,7 @@ def _register_roshi_ecosystem() -> None:
             port=8765,
             category='media',
             avatar_preset='media-wave',
-            health_url='http://127.0.0.1:8765/health',
+            health_url='https://roshi.speech.local/health',
         )
     except Exception:
         pass

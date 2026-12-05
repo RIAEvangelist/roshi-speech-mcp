@@ -19,7 +19,8 @@ from speech_mcp.chimes import CHIME_PATTERNS, synthesize_chime
 from speech_mcp.config import ConfigStore, SpeechSettings, VoiceProfile
 from speech_mcp.daemon import SpeechTriggerDaemon
 from speech_mcp.engines import SpeechService, SynthesisResult, clean_for_speech, chunk_text
-from speech_mcp.hooks import build_antigravity_hooks_json, handle_hook_payload
+from speech_mcp.hooks import build_antigravity_hooks_json, get_external_trigger_snippets, handle_hook_payload
+from speech_mcp import roshi_ecosystem
 
 
 class TestTextAndChimes(unittest.TestCase):
@@ -170,6 +171,8 @@ class TestHooksAndDaemon(unittest.TestCase):
                 with opener.open(f"{base}/health", timeout=3) as resp:
                     health = json.loads(resp.read().decode("utf-8"))
                     self.assertEqual(health["status"], "ok")
+                    self.assertEqual(health["url"], "https://roshi.speech.local")
+                    self.assertEqual(health["local_hostname"], "roshi.speech.local")
 
                 # 2. /speak
                 req = urllib.request.Request(
@@ -202,6 +205,37 @@ class TestHooksAndDaemon(unittest.TestCase):
                 self.assertGreaterEqual(daemon.inbox.processed_count, 1)
             finally:
                 daemon.shutdown()
+
+    def test_canonical_https_urls_and_local_ca_fallback(self) -> None:
+        self.assertEqual(roshi_ecosystem.SERVER_MANAGER_URL, "https://roshi.servers.local")
+        self.assertEqual(roshi_ecosystem.MODEL_MANAGER_URL, "https://roshi.models.local")
+        self.assertEqual(roshi_ecosystem.AGENT_BOARD_URL, "https://roshi.board.local")
+        self.assertEqual(roshi_ecosystem.SPEECH_DAEMON_URL, "https://roshi.speech.local")
+        self.assertEqual(roshi_ecosystem.ENVIRONMENT_URL, "https://roshi.env.local")
+
+        # External trigger snippets must expose canonical HTTPS URL, never raw 127.0.0.1:8765
+        snippets = get_external_trigger_snippets()
+        self.assertEqual(snippets["daemon_url"], "https://roshi.speech.local")
+        self.assertIn("https://roshi.speech.local/notify", snippets["powershell_http"])
+        self.assertIn("https://roshi.speech.local/speak", snippets["curl_http"])
+        self.assertEqual(snippets["openai_compatible_tts"]["endpoint"], "https://roshi.speech.local/v1/audio/speech")
+        self.assertNotIn("http://127.0.0.1:8765", json.dumps(snippets))
+
+        # Silent loopback HTTP fallback maps canonical .local URLs only
+        self.assertEqual(
+            roshi_ecosystem._fallback_loopback_url("https://roshi.servers.local/api/v1/health"),
+            "http://127.0.0.1:8790/api/v1/health",
+        )
+        self.assertEqual(
+            roshi_ecosystem._fallback_loopback_url("https://roshi.speech.local/health"),
+            "http://127.0.0.1:8765/health",
+        )
+        self.assertIsNone(roshi_ecosystem._fallback_loopback_url("https://example.com/health"))
+
+        # Local opener bypasses proxies (no active ProxyHandler) and has HTTPSHandler configured
+        opener = roshi_ecosystem.get_local_opener()
+        self.assertFalse(any(isinstance(h, urllib.request.ProxyHandler) and h.proxies for h in opener.handlers))
+        self.assertTrue(any(isinstance(h, urllib.request.HTTPSHandler) for h in opener.handlers))
 
 
 if __name__ == "__main__":

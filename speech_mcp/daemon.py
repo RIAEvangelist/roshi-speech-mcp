@@ -1,4 +1,4 @@
-"""Local trigger daemon: localhost HTTP API (including OpenAI /v1/audio/speech), drop-folder inbox watcher, and shared warm playback queue."""
+"""Local trigger daemon: HTTPS/HTTP API at https://roshi.speech.local (including OpenAI /v1/audio/speech), drop-folder inbox watcher, and shared warm playback queue."""
 
 from __future__ import annotations
 
@@ -20,9 +20,14 @@ from typing import Any
 from .audio_out import save_audio_file
 from .config import ConfigStore, _atomic_write_json, get_inbox_dir
 from .engines import SpeechService
+from .roshi_ecosystem import SPEECH_DAEMON_URL, get_local_opener
 
-# Bypass any system/env HTTP proxy when talking to our own loopback daemon
-_LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+def _daemon_candidate_urls(host: str, port: int, endpoint: str) -> list[str]:
+    """Prefer canonical https://roshi.speech.local for standard default port, with silent loopback fallback."""
+    if port == 8765 and host in ("127.0.0.1", "localhost", "::1"):
+        return [f"{SPEECH_DAEMON_URL}{endpoint}", f"http://{host}:{port}{endpoint}"]
+    return [f"http://{host}:{port}{endpoint}"]
 
 
 def _read_daemon_info(config: ConfigStore) -> dict[str, Any] | None:
@@ -42,15 +47,17 @@ def daemon_health(config: ConfigStore | None = None, *, timeout: float = 0.75) -
     settings = cfg.load_settings()
     host = (info or {}).get("host") or settings.daemon_host or "127.0.0.1"
     port = int((info or {}).get("port") or settings.daemon_port or 8765)
-    url = f"http://{host}:{port}/health"
-    try:
-        with _LOCAL_OPENER.open(url, timeout=timeout) as resp:
-            if resp.status == 200:
-                data = json.loads(resp.read().decode("utf-8"))
-                data["url"] = f"http://{host}:{port}"
-                return data
-    except Exception:
-        return None
+    opener = get_local_opener()
+    for url in _daemon_candidate_urls(host, port, "/health"):
+        try:
+            with opener.open(url, timeout=timeout) as resp:
+                if resp.status == 200:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    data["url"] = SPEECH_DAEMON_URL
+                    data.setdefault("local_hostname", "roshi.speech.local")
+                    return data
+        except Exception:
+            continue
     return None
 
 
@@ -68,20 +75,22 @@ def try_dispatch_to_daemon(
     host = (info or {}).get("host") or settings.daemon_host or "127.0.0.1"
     port = int((info or {}).get("port") or settings.daemon_port or 8765)
     token = (info or {}).get("token") or settings.daemon_token or ""
-    url = f"http://{host}:{port}{endpoint}"
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    try:
-        with _LOCAL_OPENER.open(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            if isinstance(data, dict):
-                data["via_daemon"] = True
-            return data
-    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
-        return None
+    opener = get_local_opener()
+    for url in _daemon_candidate_urls(host, port, endpoint):
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data, dict):
+                    data["via_daemon"] = True
+                return data
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+            continue
+    return None
 
 
 def start_daemon_background(
@@ -290,7 +299,7 @@ class _InboxWatcher:
 
 
 class SpeechTriggerDaemon:
-    """Localhost HTTP + OpenAI-compatible TTS + drop-folder daemon sharing one warm SpeechService."""
+    """Local HTTPS/HTTP (https://roshi.speech.local) + OpenAI-compatible TTS + drop-folder daemon sharing one warm SpeechService."""
 
     def __init__(
         self,
@@ -353,6 +362,8 @@ class SpeechTriggerDaemon:
                         200,
                         {
                             "status": "ok",
+                            "url": SPEECH_DAEMON_URL,
+                            "local_hostname": "roshi.speech.local",
                             "pid": os.getpid(),
                             "host": daemon.host,
                             "port": daemon.port,
@@ -569,19 +580,19 @@ class SpeechTriggerDaemon:
             register_async(
                 server_id="roshi-speech-mcp",
                 name="Roshi's Speech MCP",
-                blurb="100% local speech output, chimes, Kokoro-82M / Magpie / Qwen3-TTS, and HTTP trigger daemon.",
+                blurb="100% local speech output, chimes, Kokoro-82M / Magpie / Qwen3-TTS, and trigger daemon.",
                 local_hostname="roshi.speech.local",
                 port=actual_port,
                 bind_host=self.host,
                 category="media",
                 avatar_preset="media-wave",
-                health_url=f"http://{self.host}:{actual_port}/health",
+                health_url=f"{SPEECH_DAEMON_URL}/health",
             )
         except Exception:
             pass
         sys.stderr.write(
-            f"[roshi-speech-daemon] Listening on http://{self.host}:{actual_port} "
-            f"(inbox: {self.watch_dir})\n"
+            f"[roshi-speech-daemon] Ready at {SPEECH_DAEMON_URL} "
+            f"(internal bind {self.host}:{actual_port}, inbox: {self.watch_dir})\n"
         )
         sys.stderr.flush()
         try:
