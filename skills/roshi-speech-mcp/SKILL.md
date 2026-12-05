@@ -40,3 +40,10 @@ Connects Antigravity (and Codex, Claude Code, Claude Desktop, or any external sc
   - Drop any `.txt` or `.json` file into `~/RoshiSpeech/inbox/` from any batch script, cron job, or automation to speak it immediately.
 - **Automatic Antigravity Attention Hooks**: Call `manage_hooks(action="enable", events=["ask_question", "stop_done", "stop_error", "stop_limit"])` so Antigravity automatically chimes and speaks when it asks you a question, hits an error, or finishes a turn (non-blocking).
 - **Cross-MCP Wiring**: Call `manage_trigger_daemon(action="snippets")` for drop-in trigger commands for **Roshi's Recorder MCP**, **Roshi's Signal MCP**, PowerShell, `curl`, and OpenAI-compatible clients.
+
+<!-- ROSHI-ECOSYSTEM-INTEGRATION -->
+## Roshi / TWiN Ecosystem & Hostname (`roshi.speech.local`)
+
+- Canonical local hostname: `roshi.speech.local` (prefers `roshi-server-manager-mcp` when installed; degrades cleanly standalone if declined).
+- **Local AI Models (`roshi-model-manager-mcp`):** Prefers `roshi.models.local` (`http://127.0.0.1:8780`) for shared GPU VRAM leases and local model reuse when installed; runs standalone if declined.
+- Preferred sibling Roshi MCPs: `roshi-server-manager-mcp`, `roshi-model-manager-mcp`, `roshi-agent-board-mcp`.

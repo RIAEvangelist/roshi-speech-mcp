@@ -1,0 +1,21 @@
+{
+  "name": "roshi-speech-mcp",
+  "version": "0.1.1",
+  "description": "100% local speech output, chimes, Kokoro-82M / Magpie / Qwen3-TTS, and HTTP trigger daemon.",
+  "author": {
+    "name": "RIAEvangelist (Roshi)",
+    "url": "https://github.com/RIAEvangelist"
+  },
+  "homepage": "https://riaevangelist.github.io/roshi-speech-mcp/",
+  "repository": "https://github.com/RIAEvangelist/roshi-speech-mcp",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "local-first",
+    "roshi-mcp",
+    "twin",
+    "hermes",
+    "copilot"
+  ],
+  "mcpServers": "./.claude-plugin/mcp.json"
+}

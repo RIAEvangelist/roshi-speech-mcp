@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "roshi-speech-mcp": {
+      "command": "python",
+      "args": [
+        "bootstrap_mcp.py"
+      ]
+    }
+  }
+}

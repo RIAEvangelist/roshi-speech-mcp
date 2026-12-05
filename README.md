@@ -87,3 +87,34 @@ Just like **Roshi's Transcription MCP**, you get **fast**, **native CUDA C++**, 
 # Trigger over localhost HTTP from any script
 Invoke-RestMethod -Uri "http://127.0.0.1:8765/notify" -Method Post -ContentType "application/json" -Body '{"event_type":"done","message":"Tests passed!"}'
 ```
+
+<!-- ROSHI-ECOSYSTEM-INTEGRATION -->
+## Roshi & TWiN Ecosystem Integration (`roshi.speech.local`)
+
+- **Canonical Local Hostname:** `roshi.speech.local` (zero-config browser alias: `roshi.speech.localhost`)
+- **Server Manager Preference (`roshi-server-manager-mcp`):** Automatically detects and registers with `roshi.servers.local` (`http://127.0.0.1:8790`) whenever installed, and proceeds gracefully standalone if you opt not to install it.
+- **Local AI Models (`roshi-model-manager-mcp`):** Prefers `roshi.models.local` (`http://127.0.0.1:8780`) for shared GPU VRAM leases and local model reuse when installed; runs standalone if declined.
+- **Preferred Sibling Roshi MCPs:** `roshi-server-manager-mcp`, `roshi-model-manager-mcp`, `roshi-agent-board-mcp`
+
+### Multi-Host Install (Antigravity · Hermes · VS Code / GitHub Copilot · Codex · Claude Code)
+
+- **VS Code / GitHub Copilot** (`.vscode/mcp.json` included in this repo):
+  ```json
+  {
+    "servers": {
+      "roshi-speech-mcp": {
+        "type": "stdio",
+        "command": "python",
+        "args": ["bootstrap_mcp.py"]
+      }
+    }
+  }
+  ```
+- **Nous Research Hermes Agent** (`config.yaml`):
+  ```yaml
+  mcp_servers:
+    roshi-speech-mcp:
+      command: python
+      args: ["bootstrap_mcp.py"]
+  ```
+- **Official MCP Registry / GitHub MCP Registry / PyPI:** `io.github.RIAEvangelist/roshi-speech-mcp` (`pip install roshi-speech-mcp`)

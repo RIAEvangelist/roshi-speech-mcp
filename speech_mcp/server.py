@@ -732,7 +732,26 @@ def manage_hooks(
     }
 
 
+
+# Roshi / TWiN ecosystem auto-registration (non-blocking; no-op if roshi-server-manager-mcp not installed)
+def _register_roshi_ecosystem() -> None:
+    try:
+        from .roshi_ecosystem import register_async
+        register_async(
+            server_id='roshi-speech-mcp',
+            name="Roshi's Speech MCP",
+            blurb='100% local speech output, chimes, Kokoro-82M / Magpie / Qwen3-TTS, and HTTP trigger daemon.',
+            local_hostname='roshi.speech.local',
+            port=8765,
+            category='media',
+            avatar_preset='media-wave',
+            health_url='http://127.0.0.1:8765/health',
+        )
+    except Exception:
+        pass
+
 def main() -> None:
+    _register_roshi_ecosystem()
     mcp.run()
 
 

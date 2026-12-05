@@ -563,6 +563,22 @@ class SpeechTriggerDaemon:
             },
         )
         self.inbox.start()
+        try:
+            from .roshi_ecosystem import register_async
+
+            register_async(
+                server_id="roshi-speech-mcp",
+                name="Roshi's Speech MCP",
+                blurb="100% local speech output, chimes, Kokoro-82M / Magpie / Qwen3-TTS, and HTTP trigger daemon.",
+                local_hostname="roshi.speech.local",
+                port=actual_port,
+                bind_host=self.host,
+                category="media",
+                avatar_preset="media-wave",
+                health_url=f"http://{self.host}:{actual_port}/health",
+            )
+        except Exception:
+            pass
         sys.stderr.write(
             f"[roshi-speech-daemon] Listening on http://{self.host}:{actual_port} "
             f"(inbox: {self.watch_dir})\n"
