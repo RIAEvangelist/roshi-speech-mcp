@@ -17,6 +17,7 @@ from .daemon import (
     stop_daemon,
     try_dispatch_to_daemon,
 )
+from .desktop_app import install_local_desktop_app, open_dashboard_window
 from .engines import SpeechService
 from .hooks import get_external_trigger_snippets, handle_hook_stdin
 from .hosting import handle_hosting_action
@@ -142,6 +143,22 @@ def build_parser() -> argparse.ArgumentParser:
     hen.add_argument("--no-auth", dest="require_auth", action="store_false", default=True, help="Disable Bearer auth (not recommended)")
     hsub.add_parser("disable-intranet", help="Switch back to strict Local-Only (127.0.0.1) hosting")
     hsub.add_parser("rotate-token", help="Rotate the Intranet (LAN) Bearer authentication token")
+    hopen = hsub.add_parser("open-dashboard", help="Open Roshi's Speech dashboard as a native desktop app window")
+    hopen.add_argument(
+        "--no-prefer-installed",
+        dest="prefer_installed_app",
+        action="store_false",
+        default=True,
+        help="Skip installed PWA/desktop shortcut lookup and launch a fresh chromeless browser window",
+    )
+    hinst = hsub.add_parser("install-app", help="Install Roshi's Speech as a Local Desktop App (Start Menu + Desktop shortcut)")
+    hinst.add_argument(
+        "--no-desktop-shortcut",
+        dest="create_desktop_shortcut",
+        action="store_false",
+        default=True,
+        help="Create Start Menu / Applications entry only without a Desktop shortcut",
+    )
 
     # hook handler
     sub.add_parser("hook", help="Handle Antigravity lifecycle hook JSON on stdin (internal)")
@@ -214,6 +231,24 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "hosting":
         s = cfg.load_settings()
+        if args.hosting_action == "open-dashboard":
+            _print_json(
+                open_dashboard_window(
+                    port=s.daemon_port,
+                    state_dir=cfg.config_dir,
+                    prefer_installed_app=bool(getattr(args, "prefer_installed_app", True)),
+                )
+            )
+            return 0
+        if args.hosting_action == "install-app":
+            _print_json(
+                install_local_desktop_app(
+                    port=s.daemon_port,
+                    state_dir=cfg.config_dir,
+                    create_desktop_shortcut=bool(getattr(args, "create_desktop_shortcut", True)),
+                )
+            )
+            return 0
         _print_json(
             handle_hosting_action(
                 action=args.hosting_action,

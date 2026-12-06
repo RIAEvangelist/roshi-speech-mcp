@@ -21,6 +21,17 @@ from typing import Any
 
 from .audio_out import save_audio_file
 from .config import ConfigStore, _atomic_write_json, get_inbox_dir
+from .desktop_app import (
+    APP_CANONICAL_URL,
+    APP_NAME,
+    SERVICE_WORKER_JS,
+    build_manifest_json,
+    dismiss_app_install_prompt,
+    get_app_status,
+    install_local_desktop_app,
+    open_dashboard_window,
+    render_app_install_widget,
+)
 from .engines import SpeechService
 from .hosting import (
     get_effective_bearer_token,
@@ -41,8 +52,10 @@ SPEECH_DASHBOARD_HTML = """<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#08101c" />
   <title>Roshi's Speech MCP — Voice Status &amp; Hosting Dashboard</title>
   <link rel="icon" type="image/png" href="/assets/logo.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <style>
     :root {
       --bg: #08101c;
@@ -369,7 +382,7 @@ SPEECH_DASHBOARD_HTML = """<!doctype html>
     }
     loadAll();
   </script>
-</body>
+""" + render_app_install_widget(APP_NAME, APP_CANONICAL_URL) + """</body>
 </html>
 """
 
@@ -789,6 +802,38 @@ class SpeechTriggerDaemon:
                     self._send_bytes(200, SPEECH_DASHBOARD_HTML.encode("utf-8"), "text/html; charset=utf-8")
                     return
 
+                if path == "/manifest.webmanifest":
+                    if not is_loopback_request(self.client_address[0], self.headers):
+                        h_cfg = load_hosting_config(daemon.config.config_dir)
+                        if h_cfg["mode"] != "intranet":
+                            self._send_json(
+                                403,
+                                {"status": "forbidden", "error": "Service is in local_only mode; LAN access is disabled."},
+                            )
+                            return
+                    manifest_bytes = json.dumps(build_manifest_json(), indent=2).encode("utf-8")
+                    self._send_bytes(200, manifest_bytes, "application/manifest+json; charset=utf-8")
+                    return
+
+                if path == "/sw.js":
+                    if not is_loopback_request(self.client_address[0], self.headers):
+                        h_cfg = load_hosting_config(daemon.config.config_dir)
+                        if h_cfg["mode"] != "intranet":
+                            self._send_json(
+                                403,
+                                {"status": "forbidden", "error": "Service is in local_only mode; LAN access is disabled."},
+                            )
+                            return
+                    sw_bytes = SERVICE_WORKER_JS.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Service-Worker-Allowed", "/")
+                    self.send_header("Content-Length", str(len(sw_bytes)))
+                    self.end_headers()
+                    self.wfile.write(sw_bytes)
+                    return
+
                 if path.startswith("/assets/"):
                     rel = path[len("/assets/") :].lstrip("/")
                     if ".." in rel or "/" in rel or "\\" in rel:
@@ -803,6 +848,10 @@ class SpeechTriggerDaemon:
                     return
 
                 if not self._check_auth():
+                    return
+
+                if path == "/api/v1/app/status":
+                    self._send_json(200, get_app_status(state_dir=daemon.config.config_dir))
                     return
 
                 if path == "/api/v1/hosting":
@@ -865,7 +914,46 @@ class SpeechTriggerDaemon:
                     return
 
                 try:
-                    if path == "/api/v1/hosting":
+                    if path == "/api/v1/app/install":
+                        if not is_loopback_request(self.client_address[0], self.headers):
+                            self._send_json(
+                                403,
+                                {"status": "forbidden", "error": "Desktop app installation is strictly restricted to loopback requests."},
+                            )
+                            return
+                        create_desktop = bool(body.get("create_desktop_shortcut", True))
+                        res = install_local_desktop_app(
+                            port=daemon.port,
+                            state_dir=daemon.config.config_dir,
+                            create_desktop_shortcut=create_desktop,
+                        )
+                        self._send_json(200, res)
+                    elif path == "/api/v1/app/dismiss-install":
+                        if not is_loopback_request(self.client_address[0], self.headers):
+                            self._send_json(
+                                403,
+                                {"status": "forbidden", "error": "Dismissing the local app install prompt is strictly restricted to loopback requests."},
+                            )
+                            return
+                        res = dismiss_app_install_prompt(state_dir=daemon.config.config_dir)
+                        self._send_json(200, res)
+                    elif path == "/api/v1/app/open":
+                        if not is_loopback_request(self.client_address[0], self.headers):
+                            self._send_json(
+                                403,
+                                {"status": "forbidden", "error": "Opening a local desktop window is strictly restricted to loopback requests."},
+                            )
+                            return
+                        prefer_installed = bool(body.get("prefer_installed_app", True))
+                        res = open_dashboard_window(
+                            port=daemon.port,
+                            state_dir=daemon.config.config_dir,
+                            ensure_running_fn=lambda: True,
+                            allow_daemon_delegation=False,
+                            prefer_installed_app=prefer_installed,
+                        )
+                        self._send_json(200, res)
+                    elif path == "/api/v1/hosting":
                         action = str(body.get("action") or "").strip().lower().replace("-", "_")
                         want_reveal = action == "reveal_token" or bool(body.get("reveal_token", False))
                         if want_reveal:

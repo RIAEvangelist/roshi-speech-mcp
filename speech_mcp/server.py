@@ -29,6 +29,7 @@ from .daemon import (
     stop_daemon,
     try_dispatch_to_daemon,
 )
+from .desktop_app import open_dashboard_window
 from .engines import SpeechService
 from .hooks import (
     ALL_HOOK_EVENTS,
@@ -632,6 +633,32 @@ def manage_hosting(action: str = "status", require_auth: bool = True) -> dict[st
         require_auth=require_auth,
         state_dir=hosting_state_dir(),
         port=s.daemon_port,
+    )
+
+
+@mcp.tool(
+    title="Open Speech Dashboard Desktop App",
+    description=(
+        "Ensure the local Speech Trigger Daemon is running and open Roshi's Speech dashboard "
+        "(https://roshi.speech.local/) as a native chromeless desktop app window. Prefers an "
+        "already-installed local PWA or Roshi Local Desktop App shortcut first; otherwise launches "
+        "Edge/Chrome/Brave in chromeless --app mode (1120x840 centered)."
+    ),
+    annotations=ToolAnnotations(
+        title="Open Speech Dashboard Desktop App",
+        read_only_hint=False,
+        destructive_hint=False,
+        idempotent_hint=True,
+        open_world_hint=False,
+    ),
+)
+def open_dashboard(prefer_installed_app: bool = True) -> dict[str, Any]:
+    """Ensure the Speech Trigger Daemon is running and open the dashboard as a native desktop app window."""
+    s = ConfigStore(config_dir=hosting_state_dir()).load_settings()
+    return open_dashboard_window(
+        port=s.daemon_port,
+        state_dir=hosting_state_dir(),
+        prefer_installed_app=prefer_installed_app,
     )
 
 
