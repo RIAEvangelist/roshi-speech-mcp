@@ -1,7 +1,7 @@
 {
   "name": "roshi-speech-mcp",
   "displayName": "Roshi's Speech MCP",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "100% local fast (Kokoro-82M), native CUDA C++ (NVIDIA Magpie 357M via NeMo-Speech.cpp), & high-quality GPU (Qwen3-TTS) speech output, voice design/cloning, audio generation, procedural chimes, Antigravity attention hooks, and local HTTP/OpenAI/drop-folder trigger daemon.",
   "author": {
     "name": "RIAEvangelist (Roshi)",

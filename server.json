@@ -3,7 +3,7 @@
   "name": "io.github.RIAEvangelist/roshi-speech-mcp",
   "title": "Roshi's Speech MCP",
   "description": "Local fast Kokoro-82M, CUDA Magpie 357M & GPU Qwen3-TTS speech output, chimes, hooks & daemon.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "websiteUrl": "https://riaevangelist.github.io/roshi-speech-mcp/",
   "repository": {
     "url": "https://github.com/RIAEvangelist/roshi-speech-mcp",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "roshi-speech-mcp",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "transport": {
         "type": "stdio"
       }
