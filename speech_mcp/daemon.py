@@ -476,8 +476,36 @@ def start_daemon_background(
     eff_port = int(port or settings.daemon_port or 8765)
     eff_watch = watch_dir or str(get_inbox_dir())
 
+    env = dict(os.environ)
+    repo_root = str(Path(__file__).resolve().parent.parent)
+    existing_pp = env.get("PYTHONPATH", "")
+    if repo_root not in existing_pp.split(os.pathsep):
+        env["PYTHONPATH"] = repo_root + (os.pathsep + existing_pp if existing_pp else "")
+
+    launch_py = sys.executable
+    try:
+        from .process_identity import ensure_branded_launcher
+
+        venv_dir = Path(sys.executable).resolve().parent.parent
+        if not (venv_dir / "pyvenv.cfg").exists():
+            cand = Path.home() / ".cache" / "roshi-speech-mcp" / "venv"
+            if (cand / "pyvenv.cfg").exists():
+                venv_dir = cand
+        logo_png = Path(repo_root) / "assets" / "logo.png"
+        branded_exe, extra_env = ensure_branded_launcher(
+            plugin_id="roshi-speech-mcp",
+            display_name="Roshi's Speech MCP",
+            venv_dir=venv_dir,
+            logo_png_path=logo_png if logo_png.exists() else None,
+        )
+        if branded_exe.exists():
+            launch_py = str(branded_exe)
+            env.update(extra_env)
+    except Exception:
+        pass
+
     cmd = [
-        sys.executable,
+        launch_py,
         "-m",
         "speech_mcp.cli",
         "serve",
@@ -494,12 +522,6 @@ def start_daemon_background(
     log_path = cfg.config_dir / "daemon.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log_file = log_path.open("a", encoding="utf-8")
-
-    env = dict(os.environ)
-    repo_root = str(Path(__file__).resolve().parent.parent)
-    existing_pp = env.get("PYTHONPATH", "")
-    if repo_root not in existing_pp.split(os.pathsep):
-        env["PYTHONPATH"] = repo_root + (os.pathsep + existing_pp if existing_pp else "")
 
     popen_kwargs: dict[str, Any] = {
         "stdin": subprocess.DEVNULL,
