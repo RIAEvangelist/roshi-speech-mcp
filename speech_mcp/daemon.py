@@ -1203,7 +1203,11 @@ class SpeechTriggerDaemon:
             local_hostname=_LAN_CANON_HOST,
             get_state_fn=_lan_state,
         )
-        self._httpd = ThreadingHTTPServer((self.host, self.port), wrapped_handler)
+        from .lan_share import bind_http_server_with_fallback
+
+        self._httpd, _actual_port, _fell_back = bind_http_server_with_fallback(
+            ThreadingHTTPServer, self.host, self.port, wrapped_handler
+        )
         actual_port = self._httpd.server_address[1]
         self.port = actual_port
         _atomic_write_json(
