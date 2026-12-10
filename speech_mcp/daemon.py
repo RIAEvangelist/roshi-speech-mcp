@@ -1179,7 +1179,31 @@ class SpeechTriggerDaemon:
         return Handler
 
     def serve_forever(self) -> None:
-        self._httpd = ThreadingHTTPServer((self.host, self.port), self._build_handler())
+        from .hosting import LOCAL_HOSTNAME as _LAN_CANON_HOST, get_effective_bearer_token
+        from .lan_share import wrap_handler_with_lan_share
+
+        def _lan_state(_h: Any) -> dict[str, Any]:
+            hc = load_hosting_config(self.config.config_dir)
+            tok = str(
+                get_effective_bearer_token(self.config.config_dir)
+                or self.settings.daemon_token
+                or hc.get("bearer_token")
+                or ""
+            ).strip()
+            return {
+                "intranet_enabled": str(hc.get("mode") or "local_only") == "intranet" or self.host in ("0.0.0.0", "::"),
+                "require_auth": bool(hc.get("require_auth", True)),
+                "bearer_token": tok,
+                "port": int(self.port),
+            }
+
+        wrapped_handler = wrap_handler_with_lan_share(
+            self._build_handler(),
+            service_name="Roshi's Speech Studio",
+            local_hostname=_LAN_CANON_HOST,
+            get_state_fn=_lan_state,
+        )
+        self._httpd = ThreadingHTTPServer((self.host, self.port), wrapped_handler)
         actual_port = self._httpd.server_address[1]
         self.port = actual_port
         _atomic_write_json(
