@@ -27,7 +27,7 @@
           <li><a href="engines.html">Engines &amp; Samples</a></li>
           <li><a href="triggers.html">Triggers &amp; Hooks</a></li>
           <li><a href="privacy.html">Privacy &amp; Quiet Hours</a></li>
-          <li><a href="tools.html">13 MCP Tools</a></li>
+          <li><a href="tools.html">15 MCP Tools</a></li>
           <li><a href="cli.html">CLI &amp; Setup</a></li>
           <li><a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">GitHub &#8599;</a></li>
         </ul>
@@ -39,13 +39,14 @@
     <section class="hero">
       <img class="hero-banner" src="assets/roshi-speech-mcp-header.png" alt="Roshi's Speech MCP Hero Banner — Roshi meditating in a warm dark acoustic voice studio with glowing speaker medallion and soundwaves">
       <div class="hero-body">
-        <span class="eyebrow">Open MCP 2.x Server &middot; Hermes &middot; Antigravity &middot; Claude &middot; Codex &middot; VS Code &middot; OpenAI-Compatible Local API</span>
-        <h1>A Calm, 100% Local Voice for Your Agents &amp; Automations</h1>
+        <span class="eyebrow">v0.2.1 &middot; Open MCP 2.x Server &middot; Hermes &middot; Antigravity &middot; Claude &middot; Codex &middot; VS Code &middot; OpenAI-Compatible Local API</span>
+        <h1>A Calm, 100% Local Voice &amp; Speech Studio for Your Agents</h1>
         <p class="lead">
           Let your machine speak to you when builds finish, when an agent needs your attention, or when a watch rule fires —
           with <strong>fast Kokoro-82M</strong> everyday speech, <strong>native CUDA C++ NVIDIA Magpie 357M</strong>
-          (<code>NeMo-Speech.cpp</code>), and <strong>high-quality GPU Qwen3-TTS</strong> (style control, Voice Design &amp;
-          3-second cloning), procedural chimes, and one serialized non-overlapping speaker queue.
+          (<code>NeMo-Speech.cpp</code>), <strong>high-quality GPU Qwen3-TTS</strong> (warm-preload worker, style control, Voice Design &amp;
+          3-second cloning), the interactive <strong>v0.2.1 Speech Generation Studio</strong> at <code>https://roshi.speech.local/</code>,
+          procedural chimes, and one serialized non-overlapping speaker queue.
         </p>
         <div class="cta-row">
           <a class="btn btn-primary" href="engines.html">Hear Fast vs. Quality Samples</a>
@@ -64,7 +65,7 @@
     </section>
 
     <div class="callout" role="note">
-      <strong>100% Local-First Software:</strong> Installed and run locally on <strong>your own machine, device, or private server</strong> — never a cloud SaaS. All audio, voice profiles, settings, and credentials remain on hardware you control (defaults to <code>local_only</code>; optional Bearer-authenticated Intranet/LAN hosting is opt-in).
+      <strong>100% Local-First Software (v0.2.1):</strong> Installed and run locally on <strong>your own machine, device, or private server</strong> — never a cloud SaaS. All audio, voice profiles, settings, and credentials remain on hardware you control (defaults to <code>local_only</code> at <code>https://roshi.speech.local/</code>; optional authenticated Intranet/LAN hosting with offline QR, single-label mDNS &amp; <code>/trust</code> CA is opt-in).
     </div>
       <div style="margin:18px auto 0;text-align:center;">
         <a href="https://glama.ai/mcp/servers/@RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noopener">
@@ -80,19 +81,19 @@
         <p>Compare instant OS fallback, fast Kokoro-82M ONNX, native CUDA C++ NVIDIA Magpie 357M (<code>Aria</code>/<code>Jason</code>/<code>Sofia</code>), and expressive Qwen3-TTS 1.7B with live audio samples.</p>
       </a>
       <a class="card" href="triggers.html">
-        <span class="badge badge-cyan">Automations</span>
-        <h3>Spoken Briefings, Hooks &amp; Daemon &rarr;</h3>
-        <p>Antigravity lifecycle hooks, warm <code>https://roshi.speech.local</code> + OpenAI <code>/v1/audio/speech</code> daemon, drop-folder inbox, and Recorder/Signal watch rules.</p>
+        <span class="badge badge-cyan">Studio &amp; Automations</span>
+        <h3>v0.2.1 Studio UI, Hooks &amp; Intranet &rarr;</h3>
+        <p>Interactive 3-column Studio at <code>https://roshi.speech.local/</code> (Theater/Fullscreen, Desktop App), Antigravity hooks, OpenAI <code>/v1/audio/speech</code>, offline QR + single-label mDNS + <code>/trust</code> CA, and open-port fallback.</p>
       </a>
       <a class="card" href="privacy.html">
         <span class="badge">Local-First</span>
         <h3>Privacy, Quiet Hours &amp; Safety &rarr;</h3>
-        <p>Zero cloud uploads, loopback-only trigger security, quiet-hours suppression, mute toggle, cooldown deduplication, and idle VRAM unloading.</p>
+        <p>Zero cloud uploads, loopback-only default, HttpOnly cookie LAN pairing, quiet-hours suppression, mute toggle, cooldown dedupe, and idle VRAM unloading.</p>
       </a>
       <a class="card" href="tools.html">
         <span class="badge badge-cyan">Reference</span>
-        <h3>All 13 MCP Tools &rarr;</h3>
-        <p>Filterable reference covering speaking, attention notifications, audio generation, voice profiles, device routing, daemon control, and hooks.</p>
+        <h3>All 15 MCP Tools &rarr;</h3>
+        <p>Filterable reference covering speaking, attention alerts, audio generation, voice profiles, device routing, Intranet hosting, Desktop App launch, daemon control, and hooks.</p>
       </a>
     </section>
 
@@ -132,7 +133,7 @@
   </main>
 
   <footer>
-    MIT License &middot;
+    v0.2.1 &middot; MIT License &middot;
     <a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">GitHub Repository</a> &middot;
     <a href="https://pypi.org/project/roshi-speech-mcp/" target="_blank" rel="noreferrer">PyPI</a> &middot;
     <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">Official MCP Registry</a> &middot;

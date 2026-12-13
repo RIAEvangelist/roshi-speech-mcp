@@ -24,15 +24,16 @@
           <li><a href="engines.html">Engines &amp; Samples</a></li>
           <li><a href="triggers.html">Triggers &amp; Hooks</a></li>
           <li><a href="privacy.html" aria-current="page">Privacy &amp; Quiet Hours</a></li>
-          <li><a href="tools.html">13 MCP Tools</a></li>
+          <li><a href="tools.html">15 MCP Tools</a></li>
           <li><a href="cli.html">CLI &amp; Setup</a></li>
+          <li><a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">GitHub &#8599;</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
   <main>
-    <span class="eyebrow">Local-First Design</span>
+    <span class="eyebrow">v0.2.1 &middot; Local-First Design</span>
     <h1>Privacy, Quiet Hours &amp; Audio Hygiene</h1>
     <p class="lead">
       Every word synthesized by Kokoro-82M, Qwen3-TTS, or OS speech stays on your hardware — ideal for private legal, personal,
@@ -53,8 +54,8 @@
         <p>Built-in cooldown suppression prevents noisy retry loops or rapid watcher bursts from repeating the same spoken alert back to back.</p>
       </div>
       <div class="card">
-        <h3>Loopback Daemon Security</h3>
-        <p>The HTTP trigger daemon binds strictly to <code>127.0.0.1</code> by default and bypasses system HTTP proxies for loopback calls. Non-loopback bindings automatically require Bearer token authentication.</p>
+        <h3>Loopback Default &amp; Zero-Leak LAN Auth</h3>
+        <p>Served locally at <code>https://roshi.speech.local/</code> on loopback by default (with automatic open-port fallback and unknown-host <code>404</code> safety). Opt-in Intranet sharing requires Bearer/cookie auth via 100% offline SVG QR codes, single-label mDNS (<code>http://&lt;machine&gt;-roshi-speech.local/</code>), <code>#pair=&lt;token&gt;</code> &rarr; <code>HttpOnly; SameSite=Lax</code> cookie exchange, LAN <code>/trust</code> Local CA install, and instant token rotation.</p>
       </div>
     </div>
 
@@ -64,7 +65,7 @@
   </main>
 
   <footer>
-    MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp">GitHub</a> &middot; Part of the Roshi Local-First MCP Suite
+    v0.2.1 &middot; MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">GitHub Repository</a> &middot; Part of the Roshi Local-First MCP Suite
   </footer>
   <script src="app.js"></script>
 </body>

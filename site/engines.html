@@ -24,15 +24,16 @@
           <li><a href="engines.html" aria-current="page">Engines &amp; Samples</a></li>
           <li><a href="triggers.html">Triggers &amp; Hooks</a></li>
           <li><a href="privacy.html">Privacy &amp; Quiet Hours</a></li>
-          <li><a href="tools.html">13 MCP Tools</a></li>
+          <li><a href="tools.html">15 MCP Tools</a></li>
           <li><a href="cli.html">CLI &amp; Setup</a></li>
+          <li><a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">GitHub &#8599;</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
   <main>
-    <span class="eyebrow">Multi-Tier Local Synthesis</span>
+    <span class="eyebrow">v0.2.1 &middot; Multi-Tier Local Synthesis</span>
     <h1>Fast &amp; High-Quality Local Speech Engines</h1>
     <p class="lead">
       Just like <strong>Roshi's Transcription MCP</strong>, you never have to choose between snappy alerts and studio fidelity.
@@ -152,14 +153,18 @@
         <p>Strips fenced code blocks, raw URLs, markdown syntax, and long Windows paths into concise spoken phrases so agents never read backticks or URLs aloud.</p>
       </div>
       <div class="card">
-        <h3>Automatic VRAM Hygiene</h3>
-        <p>The isolated Qwen3-TTS GPU worker stays warm across rapid briefings and automatically unloads itself after 5 minutes of idle time (or instantly via <code>stop_speaking(unload_gpu=True)</code>).</p>
+        <h3>Qwen3-TTS Worker &amp; VRAM Hygiene</h3>
+        <p>The isolated Qwen3-TTS GPU worker supports explicit warm preloading (<code>load</code> command with load-time telemetry), stays warm across rapid briefings, and auto-unloads after 5 minutes of idle time (or immediately via <code>stop_speaking(unload_gpu=True)</code> or the Studio UI).</p>
+      </div>
+      <div class="card">
+        <h3>Interactive Studio UI (v0.2.1)</h3>
+        <p>Open <code>https://roshi.speech.local/</code> to pull/load/unload models, blend 50+ Kokoro voices interactively, audition Magpie &amp; Qwen3 speakers, author Voice Design prompts, or drag-and-drop/record 3-second voice-clone references with waveform preview.</p>
       </div>
     </div>
   </main>
 
   <footer>
-    MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp">GitHub</a> &middot; Part of the Roshi Local-First MCP Suite
+    v0.2.1 &middot; MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">GitHub Repository</a> &middot; Part of the Roshi Local-First MCP Suite
   </footer>
   <script src="app.js"></script>
 </body>

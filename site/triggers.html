@@ -24,15 +24,16 @@
           <li><a href="engines.html">Engines &amp; Samples</a></li>
           <li><a href="triggers.html" aria-current="page">Triggers &amp; Hooks</a></li>
           <li><a href="privacy.html">Privacy &amp; Quiet Hours</a></li>
-          <li><a href="tools.html">13 MCP Tools</a></li>
+          <li><a href="tools.html">15 MCP Tools</a></li>
           <li><a href="cli.html">CLI &amp; Setup</a></li>
+          <li><a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">GitHub &#8599;</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
   <main>
-    <span class="eyebrow">External Triggers &amp; Attention Alerts</span>
+    <span class="eyebrow">v0.2.1 &middot; Studio UI, Triggers &amp; Intranet Sharing</span>
     <h1>Triggered by Anything, Spoken in Order</h1>
     <p class="lead">
       Whether an Antigravity turn finishes, a Signal message arrives, a Pixel voice note syncs, or a nightly build script completes,
@@ -61,12 +62,23 @@
 
       <div class="card">
         <span class="badge badge-cyan">Local HTTPS + OpenAI</span>
-        <h3>Warm Local Trigger Daemon</h3>
-        <p>Runs locally at <code>https://roshi.speech.local</code> keeping Kokoro-82M warm in memory:</p>
+        <h3>Warm Trigger Daemon &amp; v0.2.1 Studio UI</h3>
+        <p>Runs locally at <code>https://roshi.speech.local/</code> with a 3-column resizable/minimizable Sanctuary Studio (<strong>Theater Mode <code>T</code></strong>, <strong>Immersive Fullscreen <code>F</code></strong>, Zen Mokugyo loader, chromeless Desktop App / PWA via <code>open_dashboard</code>) plus automatic open-port fallback:</p>
         <ul>
           <li><code>POST /speak</code> &amp; <code>POST /notify</code></li>
           <li><code>POST /chime</code>, <code>POST /play</code>, <code>POST /stop</code></li>
           <li><code>POST /v1/audio/speech</code> — drop-in OpenAI TTS API (<code>tts-1</code> &rarr; Kokoro, <code>tts-1-hd</code> &rarr; Qwen3)</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <span class="badge">Intranet (LAN) Sharing</span>
+        <h3>Offline QR, Single-Label mDNS &amp; <code>/trust</code> CA</h3>
+        <p>Loopback-only by default; toggle authenticated Intranet access from the Studio or <code>manage_hosting</code>:</p>
+        <ul>
+          <li><strong>100% Offline SVG QR &amp; Copy Share Link</strong> with <code>#pair=&lt;token&gt;</code> fragment-to-HttpOnly-cookie pairing</li>
+          <li><strong>Single-label RFC 6762 mDNS</strong> (<code>http://&lt;machine&gt;-roshi-speech.local/</code>) + LAN IP toggle &amp; unknown-host <code>404</code> safety</li>
+          <li><strong>LAN <code>/trust</code> CA bootstrap</strong> for trusted HTTPS padlock &amp; installable PWA on phones/tablets</li>
         </ul>
       </div>
 
@@ -92,7 +104,7 @@ Set-Content -Path "$HOME\RoshiSpeech\inbox\alert.txt" -Value "Backup completed s
   </main>
 
   <footer>
-    MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp">GitHub</a> &middot; Part of the Roshi Local-First MCP Suite
+    v0.2.1 &middot; MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">GitHub Repository</a> &middot; Part of the Roshi Local-First MCP Suite
   </footer>
   <script src="app.js"></script>
 </body>

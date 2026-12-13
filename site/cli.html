@@ -24,17 +24,18 @@
           <li><a href="engines.html">Engines &amp; Samples</a></li>
           <li><a href="triggers.html">Triggers &amp; Hooks</a></li>
           <li><a href="privacy.html">Privacy &amp; Quiet Hours</a></li>
-          <li><a href="tools.html">13 MCP Tools</a></li>
+          <li><a href="tools.html">15 MCP Tools</a></li>
           <li><a href="cli.html" aria-current="page">CLI &amp; Setup</a></li>
+          <li><a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">GitHub &#8599;</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
   <main>
-    <span class="eyebrow">Standalone CLI &amp; Local API</span>
+    <span class="eyebrow">v0.2.1 &middot; Standalone CLI, Studio UI &amp; Local API</span>
     <h1>CLI, Trigger Daemon &amp; Setup</h1>
-    <p class="lead">Run directly from PowerShell, Bash, Task Scheduler, or any OpenAI-compatible client.</p>
+    <p class="lead">Run 100% locally from PowerShell, Bash, Task Scheduler, the v0.2.1 Speech Studio at <code>https://roshi.speech.local/</code>, or any OpenAI-compatible client — with portable bootstrap paths and automatic open-port fallback.</p>
 
     <h2>1. Install &amp; Pre-Warm Models</h2>
     <div class="code-box">
@@ -64,6 +65,12 @@
   --instruct "Speak warmly and calmly like a studio narrator" `
   --out "$HOME\RoshiSpeech\briefing.wav" --play
 
+# Open the v0.2.1 Speech Generation Studio as a native desktop app / PWA
+.\speech-tool.ps1 hosting open-dashboard
+
+# Enable opt-in Intranet (LAN) hosting with offline QR & single-label mDNS
+.\speech-tool.ps1 hosting enable-intranet
+
 # Check GPU, audio devices, cached models, and daemon health
 .\speech-tool.ps1 doctor --profile all</code></pre>
     </div>
@@ -79,7 +86,7 @@
   </main>
 
   <footer>
-    MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp">GitHub</a> &middot; Part of the Roshi Local-First MCP Suite
+    v0.2.1 &middot; MIT License &middot; <a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">GitHub Repository</a> &middot; Part of the Roshi Local-First MCP Suite
   </footer>
   <script src="app.js"></script>
 </body>
