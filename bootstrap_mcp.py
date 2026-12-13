@@ -38,7 +38,7 @@ def _select_base_python() -> str:
         shutil.which("python3.13"),
         shutil.which("python3.12"),
         shutil.which("python3.11"),
-        r"C:\Users\codex\Miniconda3\python.exe",
+        str(Path.home() / "Miniconda3" / "python.exe"),
     ):
         if cand and Path(cand).exists():
             return cand

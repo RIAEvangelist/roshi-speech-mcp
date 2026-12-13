@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import os
 import re
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,13 +24,24 @@ from .audio_out import (
     find_ffmpeg_bin,
     load_audio_file,
     prepend_chime,
+    resample_linear,
     save_audio_file,
+    write_wav_file,
 )
-from .chimes import EVENT_DEFAULT_CHIME, synthesize_chime
-from .config import ConfigStore, SpeechSettings, VoiceProfile, get_output_dir
+from .chimes import EVENT_DEFAULT_CHIME, list_chimes, synthesize_chime
+from .config import ConfigStore, SpeechSettings, VoiceProfile, _atomic_write_json, get_output_dir
+from .roshi_ecosystem import (
+    MODEL_MANAGER_URL,
+    SPEECH_DAEMON_URL,
+    get_model_manager_status,
+    register_external_tts_model,
+    request_model_manager_reclaim,
+)
 from .runtime import (
     QWEN_MODELS,
+    QWEN_MODEL_CATALOG,
     MissingDependenciesError,
+    detect_transcription_mcp,
     find_magpie_model_paths,
     find_nemo_speech_bin,
     get_kokoro_models_dir,
@@ -337,27 +350,48 @@ class SystemEngine:
 class KokoroEngine:
     """Fast, warm-in-memory Kokoro-82M ONNX neural speech engine with voice blending."""
 
+    _VARIANT_FILES = {
+        "fp32": "kokoro-v1.0.onnx",
+        "fp16": "kokoro-v1.0.fp16.onnx",
+        "int8": "kokoro-v1.0.int8.onnx",
+    }
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._kokoro: Any = None
         self._model_path: Path | None = None
         self._voices_path: Path | None = None
+        self._loaded_variant: str | None = None
+        self._preferred_variant: str = "auto"
 
-    def _locate_files(self) -> tuple[Path, Path]:
+    def _variant_for_filename(self, fname: str) -> str:
+        for vid, fn in self._VARIANT_FILES.items():
+            if fn == fname:
+                return vid
+        return "fp32"
+
+    def _locate_files(self, variant: str | None = None) -> tuple[Path, Path]:
         models_dir = get_kokoro_models_dir()
         voices_path = models_dir / "voices-v1.0.bin"
+        req_var = (variant or self._preferred_variant or "auto").strip().lower()
         model_path = None
-        for fname in ("kokoro-v1.0.onnx", "kokoro-v1.0.fp16.onnx", "kokoro-v1.0.int8.onnx"):
-            cand = models_dir / fname
+        if req_var in self._VARIANT_FILES:
+            cand = models_dir / self._VARIANT_FILES[req_var]
             if cand.exists() and cand.stat().st_size > 50_000_000:
                 model_path = cand
-                break
+        else:
+            for fname in ("kokoro-v1.0.onnx", "kokoro-v1.0.fp16.onnx", "kokoro-v1.0.int8.onnx"):
+                cand = models_dir / fname
+                if cand.exists() and cand.stat().st_size > 50_000_000:
+                    model_path = cand
+                    break
         if model_path is None or not voices_path.exists():
             env = inspect_runtime(profile="fast")
             raise MissingDependenciesError(
                 {
                     "status": "missing_dependencies",
                     "profile": "fast",
+                    "requested_variant": req_var,
                     "missing": env["missing_dependencies"],
                     "recommended_tool_call": "setup_dependencies(profile='fast')",
                     "agent_guidance": env["agent_guidance"] or "Call setup_dependencies(profile='fast') to download Kokoro-82M.",
@@ -365,10 +399,17 @@ class KokoroEngine:
             )
         return model_path, voices_path
 
-    def _ensure_loaded(self) -> Any:
+    def _ensure_loaded(self, variant: str | None = None) -> Any:
         with self._lock:
+            req_var = (variant or self._preferred_variant or "auto").strip().lower()
             if self._kokoro is not None:
-                return self._kokoro
+                if req_var == "auto" or req_var == self._loaded_variant:
+                    return self._kokoro
+                # Switch variant cleanly
+                self._kokoro = None
+                self._model_path = None
+                self._loaded_variant = None
+                gc.collect()
             try:
                 from kokoro_onnx import Kokoro  # type: ignore
             except Exception as exc:
@@ -383,11 +424,42 @@ class KokoroEngine:
                     }
                 ) from exc
 
-            model_path, voices_path = self._locate_files()
+            model_path, voices_path = self._locate_files(variant=req_var)
             self._kokoro = Kokoro(str(model_path), str(voices_path))
             self._model_path = model_path
             self._voices_path = voices_path
+            self._loaded_variant = self._variant_for_filename(model_path.name)
+            if req_var in self._VARIANT_FILES:
+                self._preferred_variant = req_var
             return self._kokoro
+
+    def warm_load(self, variant: str = "auto") -> dict[str, Any]:
+        t0 = time.monotonic()
+        req = (variant or "auto").strip().lower()
+        if req in ("auto", "fp32", "fp16", "int8"):
+            self._preferred_variant = req
+        self._ensure_loaded(variant=req)
+        st = self.status()
+        st["load_seconds"] = round(time.monotonic() - t0, 3)
+        return st
+
+    def unload(self) -> dict[str, Any]:
+        with self._lock:
+            was_warm = self._kokoro is not None
+            self._kokoro = None
+            self._model_path = None
+            self._voices_path = None
+            self._loaded_variant = None
+            gc.collect()
+            return {"unloaded": True, "was_warm": was_warm}
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "warm": self._kokoro is not None,
+            "model_file": self._model_path.name if self._model_path else None,
+            "variant": self._loaded_variant,
+            "preferred_variant": self._preferred_variant,
+        }
 
     def _resolve_voice(self, kokoro: Any, voice: str) -> tuple[Any, str]:
         """Support single voice ('af_heart') or weighted blend ('af_heart:0.6+am_michael:0.4')."""
@@ -432,9 +504,10 @@ class KokoroEngine:
         voice: str = "af_heart",
         speed: float = 1.05,
         language: str | None = None,
+        kokoro_variant: str | None = None,
     ) -> SynthesisResult:
         t0 = time.monotonic()
-        kokoro = self._ensure_loaded()
+        kokoro = self._ensure_loaded(variant=kokoro_variant)
         voice_obj, base_name = self._resolve_voice(kokoro, voice)
         lang = self._infer_lang(base_name, language)
         chunks = chunk_text(text, max_chunk_chars=340)
@@ -630,8 +703,27 @@ class Qwen3Engine:
         self._proc: subprocess.Popen[str] | None = None
         self._last_used: float = 0.0
         self._idle_unload_seconds = idle_unload_seconds
+        self._loaded_model_id: str | None = None
+        self._loaded_alias: str | None = None
+        self._device: str | None = None
         self._reaper = threading.Thread(target=self._idle_reaper, name="qwen-vram-reaper", daemon=True)
         self._reaper.start()
+
+    def _alias_for_model_id(self, model_id: str | None) -> str | None:
+        if not model_id:
+            return None
+        for alias, repo in QWEN_MODELS.items():
+            if repo == model_id or alias == model_id:
+                return alias
+        return model_id
+
+    def _register_mm_async(self, model_id: str, alias: str, pid: int | None) -> None:
+        est_mb = int(QWEN_MODEL_CATALOG.get(alias, {}).get("estimated_vram_mb") or 5200)
+        threading.Thread(
+            target=lambda: register_external_tts_model(model_name=model_id, pid=pid, vram_mb=est_mb),
+            daemon=True,
+            name="qwen-mm-reg",
+        ).start()
 
     def _idle_reaper(self) -> None:
         while True:
@@ -692,6 +784,9 @@ class Qwen3Engine:
     def _shutdown_locked(self) -> None:
         proc = self._proc
         self._proc = None
+        self._loaded_model_id = None
+        self._loaded_alias = None
+        self._device = None
         if proc is None:
             return
         try:
@@ -709,8 +804,93 @@ class Qwen3Engine:
     def unload(self) -> dict[str, Any]:
         with self._lock:
             was_running = self._proc is not None and self._proc.poll() is None
+            prev_model = self._loaded_model_id
             self._shutdown_locked()
-            return {"unloaded": True, "was_running": was_running}
+            return {"unloaded": True, "was_running": was_running, "previous_model": prev_model}
+
+    def status(self) -> dict[str, Any]:
+        is_warm = self._proc is not None and self._proc.poll() is None
+        if not is_warm:
+            return {
+                "warm": False,
+                "pid": None,
+                "loaded_model_id": None,
+                "loaded_alias": None,
+                "device": None,
+                "idle_unload_seconds": self._idle_unload_seconds,
+                "seconds_since_use": None,
+            }
+        return {
+            "warm": True,
+            "pid": self._proc.pid if self._proc else None,
+            "loaded_model_id": self._loaded_model_id,
+            "loaded_alias": self._loaded_alias,
+            "device": self._device,
+            "idle_unload_seconds": self._idle_unload_seconds,
+            "seconds_since_use": round(max(0.0, time.monotonic() - self._last_used), 1) if self._last_used else None,
+        }
+
+    def warm_load(self, model_alias: str = "1.7b-custom", *, reclaim_vram: bool = False) -> dict[str, Any]:
+        """Warm-load a Qwen3-TTS model into VRAM after coordinating with Roshi's Model Manager."""
+        alias = (model_alias or "1.7b-custom").strip().lower()
+        if alias not in QWEN_MODELS:
+            raise ValueError(f"Unknown Qwen3-TTS model '{model_alias}'. Choose one of: {', '.join(QWEN_MODELS)}")
+        model_id = QWEN_MODELS[alias]
+        needed_mb = int(QWEN_MODEL_CATALOG.get(alias, {}).get("estimated_vram_mb") or 5200)
+
+        # Coordinate with Model Manager if online
+        mm = get_model_manager_status()
+        if mm and isinstance(mm.get("hardware"), dict):
+            hw = mm["hardware"]
+            vram_total = int(hw.get("vram_total_mb") or 0)
+            vram_free = int(hw.get("vram_free_mb") or 0)
+            # If switching away from an already-loaded Qwen model, its VRAM will be freed inside worker
+            cur_alias = self._loaded_alias
+            reusable_mb = int(QWEN_MODEL_CATALOG.get(cur_alias, {}).get("estimated_vram_mb") or 0) if cur_alias else 0
+            effective_free = vram_free + (reusable_mb if cur_alias != alias else 0)
+            headroom_mb = 1024
+            if vram_total > 0 and effective_free < (needed_mb + headroom_mb):
+                if reclaim_vram:
+                    request_model_manager_reclaim(unload_managed=True, unload_ollama=True, dry_run=False)
+                    mm2 = get_model_manager_status(force=True)
+                    if mm2 and isinstance(mm2.get("hardware"), dict):
+                        effective_free = int(mm2["hardware"].get("vram_free_mb") or 0) + reusable_mb
+                if effective_free < (needed_mb + headroom_mb):
+                    return {
+                        "status": "insufficient_vram",
+                        "model_alias": alias,
+                        "model_id": model_id,
+                        "needed_vram_mb": needed_mb,
+                        "vram_free_mb": vram_free,
+                        "vram_total_mb": vram_total,
+                        "managed_instances": mm.get("managed_instances") or [],
+                        "model_manager_url": MODEL_MANAGER_URL,
+                        "suggestion": "Unload idle models in Model Manager or click 'Reclaim VRAM & Load'.",
+                    }
+
+        with self._lock:
+            proc = self._ensure_worker_locked()
+            assert proc.stdin is not None and proc.stdout is not None
+            proc.stdin.write(json.dumps({"cmd": "load", "model_id": model_id}) + "\n")
+            proc.stdin.flush()
+            resp_line = proc.stdout.readline()
+            if not resp_line:
+                self._shutdown_locked()
+                raise RuntimeError("Qwen3-TTS worker closed unexpectedly while loading model.")
+            resp = json.loads(resp_line)
+            if not resp.get("ok"):
+                raise RuntimeError(f"Qwen3-TTS load failed: {resp.get('error')}")
+            self._loaded_model_id = str(resp.get("loaded_model") or model_id)
+            self._loaded_alias = self._alias_for_model_id(self._loaded_model_id)
+            self._device = str(resp.get("device") or "cuda:0")
+            self._last_used = time.monotonic()
+            pid = proc.pid
+
+        self._register_mm_async(model_id, alias, pid)
+        st = self.status()
+        st["status"] = "ok"
+        st["load_seconds"] = resp.get("load_seconds")
+        return st
 
     def synthesize(
         self,
@@ -790,7 +970,13 @@ class Qwen3Engine:
                         tmp_wav.unlink(missing_ok=True)
                     except OSError:
                         pass
+            self._loaded_model_id = model_id
+            self._loaded_alias = self._alias_for_model_id(model_id)
+            self._device = str(resp.get("device") or self._device or "cuda:0")
             self._last_used = time.monotonic()
+            pid = proc.pid
+
+        self._register_mm_async(model_id, self._loaded_alias or "1.7b-custom", pid)
 
         full = np.concatenate(pieces) if len(pieces) > 1 else pieces[0]
         elapsed = time.monotonic() - t0
@@ -834,6 +1020,7 @@ class SpeechService:
         ref_audio: str | None = None,
         ref_text: str | None = None,
         quality_model: str | None = None,
+        kokoro_variant: str | None = None,
         clean_markdown: bool | None = None,
         max_chars: int | None = None,
         allow_fallback: bool | None = None,
@@ -870,7 +1057,8 @@ class SpeechService:
             eff_lang = language or (vp.language if vp and vp.engine == "qwen3" else "English")
             eff_instruct = instruct if instruct is not None else (vp.instruct if vp else "")
             eff_desc = voice_description if voice_description is not None else (vp.voice_description if vp else "")
-            eff_ref_audio = ref_audio or (vp.ref_audio if vp else "")
+            raw_ref = ref_audio or (vp.ref_audio if vp else "")
+            eff_ref_audio = self.resolve_reference_clip_path(raw_ref) if raw_ref else ""
             eff_ref_text = ref_text if ref_text is not None else (vp.ref_text if vp else "")
             mode = {"quality": "custom_voice", "design": "voice_design", "clone": "voice_clone"}[eff_profile]
             try:
@@ -939,6 +1127,7 @@ class SpeechService:
                     voice=eff_voice,
                     speed=eff_speed,
                     language=eff_lang or None,
+                    kokoro_variant=kokoro_variant,
                 )
             except MissingDependenciesError:
                 if not eff_fallback:
@@ -967,6 +1156,8 @@ class SpeechService:
         voice_description: str | None = None,
         ref_audio: str | None = None,
         ref_text: str | None = None,
+        quality_model: str | None = None,
+        kokoro_variant: str | None = None,
         chime: str | None = None,
         priority: str = "normal",
         interrupt: bool = False,
@@ -1002,6 +1193,8 @@ class SpeechService:
             voice_description=voice_description,
             ref_audio=ref_audio,
             ref_text=ref_text,
+            quality_model=quality_model,
+            kokoro_variant=kokoro_variant,
             clean_markdown=clean_markdown,
             max_chars=settings.max_spoken_chars,
             allow_fallback=allow_fallback,
@@ -1118,6 +1311,7 @@ class SpeechService:
         ref_audio: str | None = None,
         ref_text: str | None = None,
         quality_model: str | None = None,
+        kokoro_variant: str | None = None,
         chime: str | None = None,
         clean_markdown: bool = False,
         play: bool = False,
@@ -1136,20 +1330,43 @@ class SpeechService:
             ref_audio=ref_audio,
             ref_text=ref_text,
             quality_model=quality_model,
+            kokoro_variant=kokoro_variant,
             clean_markdown=clean_markdown,
             max_chars=0,
             allow_fallback=allow_fallback,
         )
         audio = prepend_chime(res.samples, res.sample_rate, chime)
 
+        gen_dir = get_output_dir() / "generated"
         if output_path:
             out = Path(output_path)
         else:
             ts = time.strftime("%Y%m%d-%H%M%S")
             slug = re.sub(r"[^a-z0-9]+", "-", (text or "speech").lower()).strip("-")[:32] or "speech"
-            out = get_output_dir() / "generated" / f"{ts}-{res.profile}-{slug}.{audio_format.lstrip('.')}"
+            out = gen_dir / f"{ts}-{res.profile}-{slug}.{audio_format.lstrip('.')}"
 
         saved = save_audio_file(audio, res.sample_rate, out, audio_format=audio_format)
+        saved_path = Path(saved["path"])
+        audio_url = None
+        try:
+            if saved_path.resolve().parent == gen_dir.resolve():
+                audio_url = f"/api/v1/generated/{saved_path.name}"
+                self._record_generation_history(
+                    filename=saved_path.name,
+                    engine=res.engine,
+                    profile=res.profile,
+                    voice=res.voice,
+                    model=res.model,
+                    chime=chime or "",
+                    duration_seconds=saved.get("duration_seconds", 0.0),
+                    synthesis_seconds=res.synthesis_seconds,
+                    text_preview=(text or "").strip()[:240],
+                    audio_format=saved.get("format", audio_format),
+                    size_bytes=saved.get("size_bytes", 0),
+                )
+        except Exception:
+            pass
+
         play_info = None
         if play:
             settings = self.config.load_settings()
@@ -1170,6 +1387,7 @@ class SpeechService:
             "model": res.model,
             "synthesis_seconds": res.synthesis_seconds,
             "file": saved,
+            "audio_url": audio_url,
             "played": bool(play),
             "playback": play_info,
             "fallback_note": res.fallback_note or None,
@@ -1248,3 +1466,370 @@ class SpeechService:
         if eng in ("all", "instant", "system"):
             out["system"] = {"installed_os_voices": self.system_engine.list_voices()}
         return out
+
+    # ------------------------------------------------------------------
+    # Studio Helpers: Generated History, Reference Clips, Transcription, State
+    # ------------------------------------------------------------------
+
+    _AUDIO_EXTS = {".wav", ".mp3", ".flac", ".m4a", ".ogg", ".opus"}
+
+    def _generated_dir(self) -> Path:
+        d = get_output_dir() / "generated"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def _reference_dir(self) -> Path:
+        d = get_output_dir() / "reference_clips"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def _history_index_path(self) -> Path:
+        return self._generated_dir() / ".history.json"
+
+    def _load_history_map(self) -> dict[str, dict[str, Any]]:
+        hp = self._history_index_path()
+        if not hp.exists():
+            return {}
+        try:
+            raw = json.loads(hp.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                return {str(x.get("filename")): x for x in raw if isinstance(x, dict) and x.get("filename")}
+            if isinstance(raw, dict):
+                return {str(k): v for k, v in raw.items() if isinstance(v, dict)}
+        except Exception:
+            pass
+        return {}
+
+    def _record_generation_history(
+        self,
+        *,
+        filename: str,
+        engine: str,
+        profile: str,
+        voice: str,
+        model: str,
+        chime: str,
+        duration_seconds: float,
+        synthesis_seconds: float,
+        text_preview: str,
+        audio_format: str,
+        size_bytes: int,
+    ) -> None:
+        hist = self._load_history_map()
+        hist[filename] = {
+            "filename": filename,
+            "engine": engine,
+            "profile": profile,
+            "voice": voice,
+            "model": model,
+            "chime": chime,
+            "duration_seconds": duration_seconds,
+            "synthesis_seconds": synthesis_seconds,
+            "text_preview": text_preview,
+            "format": audio_format,
+            "size_bytes": size_bytes,
+            "created_at": time.time(),
+        }
+        # Keep up to 200 most recent entries
+        if len(hist) > 200:
+            ordered = sorted(hist.values(), key=lambda r: float(r.get("created_at") or 0.0), reverse=True)[:200]
+            hist = {str(r["filename"]): r for r in ordered}
+        _atomic_write_json(self._history_index_path(), hist)
+
+    def _safe_filename(self, filename: str) -> str:
+        clean = Path(str(filename or "")).name
+        if not clean or clean in (".", "..") or "/" in filename or "\\" in filename or ".." in filename:
+            raise ValueError("Invalid filename.")
+        return clean
+
+    def resolve_generated_audio_path(self, filename: str) -> Path:
+        clean = self._safe_filename(filename)
+        gen_dir = self._generated_dir().resolve()
+        cand = (gen_dir / clean).resolve()
+        if cand.parent != gen_dir or not cand.is_file() or cand.suffix.lower() not in self._AUDIO_EXTS:
+            raise FileNotFoundError(f"Generated audio file not found: {clean}")
+        return cand
+
+    def list_generated_audio(self, limit: int = 80) -> list[dict[str, Any]]:
+        gen_dir = self._generated_dir()
+        hist = self._load_history_map()
+        items: list[dict[str, Any]] = []
+        files = [
+            p
+            for p in gen_dir.iterdir()
+            if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in self._AUDIO_EXTS
+        ]
+        files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        for p in files[: max(1, int(limit))]:
+            st = p.stat()
+            meta = hist.get(p.name) or {}
+            dur = meta.get("duration_seconds")
+            if dur is None and p.suffix.lower() == ".wav":
+                try:
+                    with wave.open(str(p), "rb") as wf:
+                        fr = wf.getframerate()
+                        if fr > 0:
+                            dur = round(wf.getnframes() / float(fr), 2)
+                except Exception:
+                    dur = None
+            items.append(
+                {
+                    "filename": p.name,
+                    "path": str(p),
+                    "url": f"/api/v1/generated/{p.name}",
+                    "download_url": f"/api/v1/generated/{p.name}?download=1",
+                    "format": meta.get("format") or p.suffix.lstrip(".").lower(),
+                    "size_bytes": st.st_size,
+                    "mtime": st.st_mtime,
+                    "engine": meta.get("engine") or "",
+                    "profile": meta.get("profile") or "",
+                    "voice": meta.get("voice") or "",
+                    "model": meta.get("model") or "",
+                    "chime": meta.get("chime") or "",
+                    "duration_seconds": dur,
+                    "synthesis_seconds": meta.get("synthesis_seconds"),
+                    "text_preview": meta.get("text_preview") or "",
+                }
+            )
+        return items
+
+    def delete_generated_audio(self, filename: str) -> bool:
+        path = self.resolve_generated_audio_path(filename)
+        path.unlink(missing_ok=True)
+        hist = self._load_history_map()
+        if path.name in hist:
+            del hist[path.name]
+            _atomic_write_json(self._history_index_path(), hist)
+        return True
+
+    def resolve_reference_clip_path(self, ref_audio: str, *, allow_arbitrary: bool = True) -> str:
+        raw = str(ref_audio or "").strip()
+        if not raw:
+            return ""
+        ref_dir = self._reference_dir().resolve()
+        if "/" not in raw and "\\" not in raw and ".." not in raw:
+            cand = (ref_dir / raw).resolve()
+            if cand.parent == ref_dir and cand.is_file():
+                return str(cand)
+        p = Path(raw).expanduser()
+        if allow_arbitrary and p.is_file():
+            return str(p.resolve())
+        cand2 = (ref_dir / p.name).resolve()
+        if cand2.parent == ref_dir and cand2.is_file():
+            return str(cand2)
+        if not allow_arbitrary:
+            raise ValueError("Reference clip must be uploaded or chosen from reference_clips for LAN requests.")
+        return raw
+
+    def list_reference_clips(self) -> list[dict[str, Any]]:
+        ref_dir = self._reference_dir()
+        files = [
+            p
+            for p in ref_dir.iterdir()
+            if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in self._AUDIO_EXTS
+        ]
+        files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        out: list[dict[str, Any]] = []
+        for p in files[:60]:
+            st = p.stat()
+            dur = None
+            if p.suffix.lower() == ".wav":
+                try:
+                    with wave.open(str(p), "rb") as wf:
+                        fr = wf.getframerate()
+                        if fr > 0:
+                            dur = round(wf.getnframes() / float(fr), 2)
+                except Exception:
+                    dur = None
+            out.append(
+                {
+                    "filename": p.name,
+                    "path": str(p),
+                    "url": f"/api/v1/reference/{p.name}",
+                    "format": p.suffix.lstrip(".").lower(),
+                    "size_bytes": st.st_size,
+                    "duration_seconds": dur,
+                    "mtime": st.st_mtime,
+                }
+            )
+        return out
+
+    def save_reference_clip(self, filename: str, raw_bytes: bytes) -> dict[str, Any]:
+        if not raw_bytes:
+            raise ValueError("Uploaded reference clip is empty.")
+        if len(raw_bytes) > 25 * 1024 * 1024:
+            raise ValueError("Reference audio clip exceeds 25 MB limit.")
+        orig_name = Path(filename or "reference.wav").name
+        ext = Path(orig_name).suffix.lower() or ".wav"
+        allowed = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".opus", ".webm"}
+        if ext not in allowed:
+            raise ValueError(f"Unsupported reference audio format '{ext}'. Use WAV, MP3, M4A, FLAC, OGG, or WEBM.")
+        stem = re.sub(r"[^a-zA-Z0-9._-]+", "_", Path(orig_name).stem).strip("._-")[:48] or "ref"
+        ts = time.strftime("%Y%m%d-%H%M%S")
+        ref_dir = self._reference_dir()
+        target = ref_dir / f"{ts}-{stem}{ext}"
+        target.write_bytes(raw_bytes)
+
+        # Convert .webm (e.g. browser microphone capture) to clean 24kHz mono WAV for universal Qwen3/ffmpeg compatibility
+        if ext == ".webm":
+            wav_target = target.with_suffix(".wav")
+            ffmpeg_bin, _ = find_ffmpeg_bin()
+            if ffmpeg_bin:
+                proc = subprocess.run(
+                    [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error", "-i", str(target), "-ac", "1", "-ar", "24000", str(wav_target)],
+                    capture_output=True,
+                )
+                if proc.returncode == 0 and wav_target.exists():
+                    target.unlink(missing_ok=True)
+                    target = wav_target
+
+        dur = None
+        sr = None
+        try:
+            samples, sr = load_audio_file(target)
+            dur = round(float(samples.shape[0]) / float(sr), 2) if sr > 0 else None
+        except Exception:
+            pass
+        return {
+            "status": "ok",
+            "filename": target.name,
+            "path": str(target),
+            "url": f"/api/v1/reference/{target.name}",
+            "format": target.suffix.lstrip(".").lower(),
+            "size_bytes": target.stat().st_size,
+            "duration_seconds": dur,
+            "sample_rate": sr,
+        }
+
+    def delete_reference_clip(self, filename: str) -> bool:
+        clean = self._safe_filename(filename)
+        ref_dir = self._reference_dir().resolve()
+        cand = (ref_dir / clean).resolve()
+        if cand.parent != ref_dir or not cand.is_file():
+            raise FileNotFoundError(f"Reference clip not found: {clean}")
+        cand.unlink(missing_ok=True)
+        return True
+
+    def transcribe_reference_clip(self, ref_audio: str, *, allow_arbitrary: bool = True) -> dict[str, Any]:
+        """Transcribe a reference audio clip via Roshi's Transcription MCP / NeMo-Speech ASR for higher-fidelity cloning."""
+        resolved = self.resolve_reference_clip_path(ref_audio, allow_arbitrary=allow_arbitrary)
+        if not resolved or not Path(resolved).is_file():
+            raise FileNotFoundError("Reference audio clip not found. Upload or select a clip first.")
+
+        tx_info = detect_transcription_mcp()
+        nemo_bin = tx_info.get("nemo_speech_bin")
+        if not tx_info.get("ready") or not nemo_bin:
+            return {
+                "status": "transcription_mcp_not_installed",
+                "error": "Roshi's Transcription MCP / NeMo-Speech ASR runtime is not ready on this machine.",
+                "transcription_mcp": tx_info,
+            }
+
+        samples, sr = load_audio_file(Path(resolved))
+        if samples.ndim > 1:
+            samples = samples.mean(axis=1)
+        samples_16k = resample_linear(samples, sr, 16000)
+
+        with tempfile.TemporaryDirectory() as td:
+            wav_16k = Path(td) / "ref_16k.wav"
+            out_json = Path(td) / "ref_asr.json"
+            write_wav_file(wav_16k, samples_16k, 16000)
+
+            local_app = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+            model_arg = "nvidia/parakeet-tdt-0.6b-v3"
+            # Prefer cached GGUF when present for instant offline launch
+            for root in (local_app / "NeMoSpeech" / "models" / "nvidia", Path.home() / ".cache" / "nemo-speech" / "models" / "nvidia"):
+                ptdt = sorted((root / "parakeet-tdt-0.6b-v3").rglob("*.gguf")) if (root / "parakeet-tdt-0.6b-v3").exists() else []
+                nemo_asr = sorted((root / "nemotron-3.5-asr-streaming-0.6b").rglob("*.gguf")) if (root / "nemotron-3.5-asr-streaming-0.6b").exists() else []
+                if ptdt:
+                    model_arg = str(ptdt[0])
+                    break
+                if nemo_asr:
+                    model_arg = str(nemo_asr[0])
+                    break
+
+            cmd = [
+                str(nemo_bin),
+                "transcribe",
+                str(wav_16k),
+                "--model",
+                model_arg,
+                "--device",
+                "auto",
+                "--format",
+                "json",
+                "--force",
+                "--output",
+                str(out_json),
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            if proc.returncode != 0 or not out_json.exists():
+                raise RuntimeError(
+                    f"Transcription failed (rc={proc.returncode}): {(proc.stderr or proc.stdout).strip()[-400:]}"
+                )
+            payload = json.loads(out_json.read_text(encoding="utf-8"))
+            text = str(payload.get("text") or "").strip()
+            if not text and isinstance(payload.get("words"), list):
+                text = " ".join(str(w.get("word") or w.get("text") or "").strip() for w in payload["words"]).strip()
+            return {
+                "status": "ok",
+                "text": text,
+                "engine": "roshi-transcription-mcp / NeMo-Speech.cpp",
+                "model": Path(model_arg).name if Path(model_arg).exists() else model_arg,
+                "transcription_mcp": tx_info,
+            }
+
+    def get_studio_models_state(self) -> dict[str, Any]:
+        """Return full live studio state for models, VRAM/Model Manager, voices, profiles, devices, and Transcription MCP."""
+        rt = inspect_runtime(profile="all")
+        mm_status = get_model_manager_status()
+        gpu = dict(rt.get("gpu") or {})
+        mm_summary: dict[str, Any] = {
+            "online": mm_status is not None,
+            "url": f"{MODEL_MANAGER_URL}/",
+            "local_hostname": "roshi.models.local",
+            "managed_instances": [],
+            "vram_total_mb": gpu.get("gpu_vram_mib"),
+            "vram_used_mb": gpu.get("gpu_vram_used_mib"),
+            "vram_free_mb": gpu.get("gpu_vram_free_mib"),
+        }
+        if mm_status and isinstance(mm_status.get("hardware"), dict):
+            hw = mm_status["hardware"]
+            mm_summary["vram_total_mb"] = hw.get("vram_total_mb") or mm_summary["vram_total_mb"]
+            mm_summary["vram_used_mb"] = hw.get("vram_used_mb") if hw.get("vram_used_mb") is not None else mm_summary["vram_used_mb"]
+            mm_summary["vram_free_mb"] = hw.get("vram_free_mb") if hw.get("vram_free_mb") is not None else mm_summary["vram_free_mb"]
+            mm_summary["managed_instances"] = list(mm_status.get("managed_instances") or [])
+            gpus = hw.get("gpus") or []
+            discrete = next((g for g in gpus if g.get("gpu_type") == "discrete"), None)
+            if discrete:
+                gpu["gpu_name"] = discrete.get("name") or gpu.get("gpu_name")
+                gpu["gpu_vram_mib"] = discrete.get("vram_total_mb") or gpu.get("gpu_vram_mib")
+                gpu["gpu_vram_used_mib"] = discrete.get("vram_used_mb")
+                gpu["gpu_vram_free_mib"] = discrete.get("vram_free_mb")
+                gpu["gpu_utilization_pct"] = discrete.get("utilization_pct")
+                gpu["gpu_temperature_c"] = discrete.get("temperature_c")
+
+        settings = self.config.load_settings()
+        safe_settings = {k: v for k, v in settings.to_dict().items() if k != "daemon_token"}
+        return {
+            "status": "ok",
+            "gpu": gpu,
+            "model_manager": mm_summary,
+            "transcription_mcp": detect_transcription_mcp(),
+            "engines": rt.get("engines") or {},
+            "kokoro_warm_state": self.kokoro_engine.status(),
+            "qwen_warm_state": self.qwen_engine.status(),
+            "voices": self.list_voices("all"),
+            "languages": {
+                "kokoro": list(KOKORO_VOICES.keys()),
+                "magpie": ["en-US", "es-ES", "fr-FR", "de-DE", "it-IT", "vi-VN", "zh-CN", "hi-IN", "ja-JP", "pt-BR"],
+                "qwen3": ["Auto", "English", "Chinese", "Japanese", "Korean", "German", "French", "Spanish", "Italian", "Portuguese", "Russian"],
+            },
+            "chimes": list_chimes(),
+            "audio_output": rt.get("audio_output") or {},
+            "ffmpeg": rt.get("ffmpeg") or {},
+            "playback": self.player.status(),
+            "settings": safe_settings,
+            "output_dir": str(self._generated_dir()),
+            "reference_dir": str(self._reference_dir()),
+        }

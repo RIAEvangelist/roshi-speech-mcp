@@ -48,6 +48,86 @@ QWEN_MODELS = {
     "1.7b-base": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
 }
 
+QWEN_MODEL_CATALOG: dict[str, dict[str, Any]] = {
+    "1.7b-custom": {
+        "alias": "1.7b-custom",
+        "repo_id": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "label": "Qwen3-TTS 1.7B CustomVoice",
+        "size_tier": "1.7b",
+        "mode": "custom_voice",
+        "profile": "quality",
+        "supports_custom": True,
+        "supports_instruct": True,
+        "supports_design": False,
+        "supports_cloning": False,
+        "estimated_vram_mb": 5200,
+        "approx_disk_gb": 3.8,
+        "description": "Flagship studio voices (Ryan, Aiden, Vivian, Serena, etc.) with natural-language style & emotion prompts.",
+    },
+    "1.7b-base": {
+        "alias": "1.7b-base",
+        "repo_id": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+        "label": "Qwen3-TTS 1.7B Base (Voice Cloning)",
+        "size_tier": "1.7b",
+        "mode": "voice_clone",
+        "profile": "clone",
+        "supports_custom": False,
+        "supports_instruct": False,
+        "supports_design": False,
+        "supports_cloning": True,
+        "estimated_vram_mb": 5200,
+        "approx_disk_gb": 3.8,
+        "description": "Flagship 3-second zero-shot voice cloning from ref_audio (+ optional ref_text for maximum fidelity).",
+    },
+    "1.7b-design": {
+        "alias": "1.7b-design",
+        "repo_id": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+        "label": "Qwen3-TTS 1.7B Voice Design",
+        "size_tier": "1.7b",
+        "mode": "voice_design",
+        "profile": "design",
+        "supports_custom": False,
+        "supports_instruct": True,
+        "supports_design": True,
+        "supports_cloning": False,
+        "estimated_vram_mb": 5200,
+        "approx_disk_gb": 3.8,
+        "description": "Invent entirely new voices from plain-English persona, timbre, pace, and accent descriptions.",
+    },
+    "0.6b-custom": {
+        "alias": "0.6b-custom",
+        "repo_id": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+        "label": "Qwen3-TTS 0.6B CustomVoice",
+        "size_tier": "0.6b",
+        "mode": "custom_voice",
+        "profile": "quality",
+        "supports_custom": True,
+        "supports_instruct": True,
+        "supports_design": False,
+        "supports_cloning": False,
+        "estimated_vram_mb": 2400,
+        "approx_disk_gb": 1.6,
+        "description": "Compact lower-VRAM CustomVoice speakers with style instructions.",
+    },
+    "0.6b-base": {
+        "alias": "0.6b-base",
+        "repo_id": "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+        "label": "Qwen3-TTS 0.6B Base (Fast Clone)",
+        "size_tier": "0.6b",
+        "mode": "voice_clone",
+        "profile": "clone",
+        "supports_custom": False,
+        "supports_instruct": False,
+        "supports_design": False,
+        "supports_cloning": True,
+        "estimated_vram_mb": 2400,
+        "approx_disk_gb": 1.6,
+        "description": "Compact lower-VRAM zero-shot voice cloning from ref_audio + optional ref_text.",
+    },
+}
+
+_QUALITY_PY_CACHE: dict[str, Any] = {"ts": 0.0, "py": None, "torch_version": None, "cuda_available": False}
+
 NEMO_WIN_INSTALL_URL = "https://github.com/NVIDIA/NeMo-Speech.cpp/raw/main/scripts/install.ps1"
 NEMO_UNIX_INSTALL_URL = "https://github.com/NVIDIA/NeMo-Speech.cpp/raw/main/scripts/install.sh"
 MAGPIE_REPO = "nvidia/magpie_tts_multilingual_357m"
@@ -109,19 +189,27 @@ def get_quality_python() -> Path | None:
 
 
 def detect_gpu() -> dict[str, Any]:
-    """Detect NVIDIA GPU name, VRAM, driver, and recommended PyTorch CUDA wheel index."""
+    """Detect NVIDIA GPU name, live VRAM total/used/free, utilization, temperature, driver, and CUDA wheel index."""
     nvsmi = shutil.which("nvidia-smi")
     if not nvsmi:
         return {
             "has_nvidia_gpu": False,
             "gpu_name": None,
             "gpu_vram_mib": None,
+            "gpu_vram_used_mib": None,
+            "gpu_vram_free_mib": None,
+            "gpu_utilization_pct": None,
+            "gpu_temperature_c": None,
             "driver_version": None,
             "recommended_cuda_index": None,
         }
     try:
         proc = subprocess.run(
-            [nvsmi, "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"],
+            [
+                nvsmi,
+                "--query-gpu=name,memory.total,memory.used,memory.free,utilization.gpu,temperature.gpu,driver_version",
+                "--format=csv,noheader,nounits",
+            ],
             capture_output=True,
             text=True,
             timeout=5,
@@ -129,15 +217,33 @@ def detect_gpu() -> dict[str, Any]:
         if proc.returncode == 0 and proc.stdout.strip():
             first = proc.stdout.strip().splitlines()[0]
             parts = [p.strip() for p in first.split(",")]
+
+            def _num(idx: int) -> int | None:
+                if len(parts) <= idx:
+                    return None
+                val = parts[idx]
+                try:
+                    return int(float(val))
+                except (TypeError, ValueError):
+                    return None
+
             name = parts[0] if len(parts) > 0 else "NVIDIA GPU"
-            vram = int(float(parts[1])) if len(parts) > 1 and parts[1].replace(".", "", 1).isdigit() else None
-            drv = parts[2] if len(parts) > 2 else None
+            vram = _num(1)
+            vram_used = _num(2)
+            vram_free = _num(3)
+            util = _num(4)
+            temp = _num(5)
+            drv = parts[6] if len(parts) > 6 else None
             # RTX 50-series (Blackwell sm_120) requires CUDA 12.8+ PyTorch wheels
             cuda_idx = "https://download.pytorch.org/whl/cu128"
             return {
                 "has_nvidia_gpu": True,
                 "gpu_name": name,
                 "gpu_vram_mib": vram,
+                "gpu_vram_used_mib": vram_used,
+                "gpu_vram_free_mib": vram_free,
+                "gpu_utilization_pct": util,
+                "gpu_temperature_c": temp,
                 "driver_version": drv,
                 "recommended_cuda_index": cuda_idx,
             }
@@ -147,6 +253,10 @@ def detect_gpu() -> dict[str, Any]:
         "has_nvidia_gpu": False,
         "gpu_name": None,
         "gpu_vram_mib": None,
+        "gpu_vram_used_mib": None,
+        "gpu_vram_free_mib": None,
+        "gpu_utilization_pct": None,
+        "gpu_temperature_c": None,
         "driver_version": None,
         "recommended_cuda_index": None,
     }
@@ -169,11 +279,34 @@ def _check_kokoro_runtime() -> dict[str, Any]:
     for fname, meta in KOKORO_ASSETS.items():
         p = models_dir / fname
         exists = p.exists() and p.stat().st_size >= meta["min_bytes"]
+        sz = p.stat().st_size if p.exists() else 0
         model_files[fname] = {
             "path": str(p),
             "installed": exists,
-            "size_bytes": p.stat().st_size if p.exists() else 0,
+            "size_bytes": sz,
+            "size_mb": round(sz / (1024 * 1024), 1) if sz else 0.0,
+            "role": meta["role"],
         }
+
+    variant_map = (
+        ("fp32", "FP32 Full Quality", "kokoro-v1.0.onnx", 310),
+        ("fp16", "FP16 Compact", "kokoro-v1.0.fp16.onnx", 165),
+        ("int8", "INT8 Ultra-Fast CPU", "kokoro-v1.0.int8.onnx", 90),
+    )
+    variants = []
+    for vid, vlabel, fname, approx_mb in variant_map:
+        finfo = model_files[fname]
+        variants.append(
+            {
+                "variant": vid,
+                "label": vlabel,
+                "filename": fname,
+                "installed": finfo["installed"],
+                "size_mb": finfo["size_mb"] or approx_mb,
+                "approx_mb": approx_mb,
+                "role": finfo["role"],
+            }
+        )
 
     default_ready = pkg_ok and model_files["kokoro-v1.0.onnx"]["installed"] and model_files["voices-v1.0.bin"]["installed"]
     any_model_ready = pkg_ok and model_files["voices-v1.0.bin"]["installed"] and any(
@@ -184,35 +317,59 @@ def _check_kokoro_runtime() -> dict[str, Any]:
         "onnx_providers": providers,
         "models_dir": str(models_dir),
         "files": model_files,
+        "variants": variants,
         "ready": any_model_ready,
         "default_fp32_ready": default_ready,
     }
 
 
 def _check_qwen_runtime() -> dict[str, Any]:
+    import time as _time
+
+    now = _time.monotonic()
     py = get_quality_python()
     cuda_available = False
     torch_version = None
     if py:
-        try:
-            proc = subprocess.run(
-                [str(py), "-c", "import torch; print(torch.__version__, torch.cuda.is_available())"],
-                capture_output=True,
-                text=True,
-                timeout=45,
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
-                bits = proc.stdout.strip().splitlines()[-1].split()
-                torch_version = bits[0]
-                cuda_available = len(bits) > 1 and bits[1] == "True"
-        except Exception:
-            pass
+        if _QUALITY_PY_CACHE.get("py") == str(py) and (now - float(_QUALITY_PY_CACHE.get("ts") or 0.0)) < 60.0:
+            torch_version = _QUALITY_PY_CACHE.get("torch_version")
+            cuda_available = bool(_QUALITY_PY_CACHE.get("cuda_available"))
+        else:
+            try:
+                proc = subprocess.run(
+                    [str(py), "-c", "import torch; print(torch.__version__, torch.cuda.is_available())"],
+                    capture_output=True,
+                    text=True,
+                    timeout=45,
+                )
+                if proc.returncode == 0 and proc.stdout.strip():
+                    bits = proc.stdout.strip().splitlines()[-1].split()
+                    torch_version = bits[0]
+                    cuda_available = len(bits) > 1 and bits[1] == "True"
+                    _QUALITY_PY_CACHE.update(
+                        {"ts": now, "py": str(py), "torch_version": torch_version, "cuda_available": cuda_available}
+                    )
+            except Exception:
+                pass
 
     hf_cache = Path(os.environ.get("HF_HUB_CACHE") or (Path.home() / ".cache" / "huggingface" / "hub"))
     cached_models: dict[str, bool] = {}
+    model_details: dict[str, dict[str, Any]] = {}
     for alias, repo in QWEN_MODELS.items():
         folder = hf_cache / ("models--" + repo.replace("/", "--"))
-        cached_models[alias] = folder.exists() and any(folder.rglob("*.safetensors"))
+        safetensors = list(folder.rglob("*.safetensors")) if folder.exists() else []
+        cached = len(safetensors) > 0
+        cached_models[alias] = cached
+        disk_bytes = 0
+        if cached:
+            try:
+                disk_bytes = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+            except OSError:
+                disk_bytes = 0
+        meta = dict(QWEN_MODEL_CATALOG.get(alias, {}))
+        meta["cached"] = cached
+        meta["disk_gb"] = round(disk_bytes / (1024**3), 2) if disk_bytes else meta.get("approx_disk_gb", 0.0)
+        model_details[alias] = meta
 
     return {
         "venv_dir": str(get_quality_venv_dir()),
@@ -221,6 +378,7 @@ def _check_qwen_runtime() -> dict[str, Any]:
         "torch_version": torch_version,
         "cuda_available": cuda_available,
         "cached_models": cached_models,
+        "model_details": model_details,
         "ready": py is not None,
     }
 
@@ -464,7 +622,7 @@ def _find_python_for_quality_venv() -> Path:
         shutil.which("python3.13"),
         shutil.which("python3.12"),
         shutil.which("python3.11"),
-        r"C:\Users\codex\Miniconda3\python.exe",
+        str(Path.home() / "Miniconda3" / "python.exe"),
     ):
         if cand and Path(cand).exists():
             return Path(cand)
@@ -610,4 +768,66 @@ def ensure_dependencies(
         "status": "ok" if runtime["ready"] else "partial",
         "steps": steps,
         "runtime": runtime,
+    }
+
+
+def pull_qwen_model(model_alias: str) -> dict[str, Any]:
+    """Ensure quality runtime exists and download a specific Qwen3-TTS model snapshot."""
+    alias = (model_alias or "").strip().lower()
+    if alias not in QWEN_MODELS:
+        raise ValueError(f"Unknown Qwen3-TTS model '{model_alias}'. Choose one of: {', '.join(QWEN_MODELS)}")
+    py = get_quality_python()
+    if py is None:
+        return ensure_dependencies(profile="quality", preload_qwen_model=alias)
+    repo_id = QWEN_MODELS[alias]
+    dl_env = dict(os.environ)
+    dl_env["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
+    dl_code = (
+        "from huggingface_hub import snapshot_download; "
+        f"print(snapshot_download({repo_id!r}, max_workers=2))"
+    )
+    proc = subprocess.run([str(py), "-c", dl_code], capture_output=True, text=True, env=dl_env)
+    qwen = _check_qwen_runtime()
+    return {
+        "status": "ok" if proc.returncode == 0 and qwen["cached_models"].get(alias) else "error",
+        "model_alias": alias,
+        "repo_id": repo_id,
+        "cached": bool(qwen["cached_models"].get(alias)),
+        "stderr_tail": proc.stderr[-500:] if proc.returncode != 0 else "",
+        "qwen": qwen,
+    }
+
+
+def detect_transcription_mcp() -> dict[str, Any]:
+    """Inspect availability of Roshi's Transcription MCP (online daemon or installed local ASR runtime)."""
+    from .roshi_ecosystem import TRANSCRIPTION_URL, is_sibling_installed, is_transcription_mcp_running
+
+    online = is_transcription_mcp_running()
+    plugin_dir = Path.home() / ".gemini" / "config" / "plugins" / "roshi-transcription-mcp"
+    installed = is_sibling_installed("roshi-transcription-mcp") or (plugin_dir / "diarization_mcp" / "cli.py").exists()
+    nemo_bin = find_nemo_speech_bin()
+    local_app = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    asr_roots = [
+        local_app / "NeMoSpeech" / "models" / "nvidia",
+        Path.home() / ".cache" / "nemo-speech" / "models" / "nvidia",
+    ]
+    asr_cached = False
+    for root in asr_roots:
+        if any(
+            (root / sub).exists() and any((root / sub).rglob("*.gguf"))
+            for sub in ("parakeet-tdt-0.6b-v3", "nemotron-3.5-asr-streaming-0.6b", "parakeet-ctc-1.1b")
+        ):
+            asr_cached = True
+            break
+    cli_bin = shutil.which("roshi-transcription-cli")
+    ready = bool(online or (installed and (nemo_bin is not None and asr_cached)) or (nemo_bin is not None and asr_cached))
+    return {
+        "online": online,
+        "installed": installed,
+        "ready": ready,
+        "nemo_speech_bin": str(nemo_bin) if nemo_bin else None,
+        "asr_model_cached": asr_cached,
+        "cli_executable": cli_bin,
+        "url": TRANSCRIPTION_URL,
+        "local_hostname": "roshi.transcription.local",
     }

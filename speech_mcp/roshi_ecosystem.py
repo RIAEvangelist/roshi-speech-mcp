@@ -28,6 +28,7 @@ MODEL_MANAGER_URL = os.environ.get("ROSHI_MODEL_MANAGER_URL", "https://roshi.mod
 SPEECH_DAEMON_URL = os.environ.get("ROSHI_SPEECH_DAEMON_URL", "https://roshi.speech.local").rstrip("/")
 AGENT_BOARD_URL = os.environ.get("ROSHI_AGENT_BOARD_URL", "https://roshi.board.local").rstrip("/")
 ENVIRONMENT_URL = os.environ.get("ROSHI_ENVIRONMENT_URL", "https://roshi.env.local").rstrip("/")
+TRANSCRIPTION_URL = os.environ.get("ROSHI_TRANSCRIPTION_URL", "https://roshi.transcription.local").rstrip("/")
 
 ROSHI_LOCAL_CA_PATH = Path.home() / ".roshi-server-manager-mcp" / "certs" / "roshi-local-ca.crt"
 
@@ -37,6 +38,7 @@ _INTERNAL_FALLBACK_PORTS: dict[str, int] = {
     "roshi.board.local": 8785,
     "roshi.speech.local": 8765,
     "roshi.env.local": 8795,
+    "roshi.transcription.local": 8791,
     "roshi.onelegal.local": 8794,
 }
 
@@ -131,6 +133,84 @@ def is_model_manager_running() -> bool:
 def is_agent_board_running() -> bool:
     res = _http_json("GET", f"{AGENT_BOARD_URL}/api/health", timeout=0.45)
     return bool(isinstance(res, dict) and (res.get("status") == "ok" or res.get("ok") is True))
+
+
+def is_transcription_mcp_running() -> bool:
+    res = _http_json("GET", f"{TRANSCRIPTION_URL}/api/v1/health", timeout=0.45)
+    return bool(isinstance(res, dict) and res.get("status") == "ok")
+
+
+def get_model_manager_status(*, force: bool = False) -> dict[str, Any] | None:
+    """Fetch live GPU/VRAM hardware & running instances from Roshi's Model Manager if online."""
+    suffix = "?force=1" if force else ""
+    res = _http_json("GET", f"{MODEL_MANAGER_URL}/api/v1/status{suffix}", timeout=0.9)
+    return res if isinstance(res, dict) and res.get("status") == "ok" else None
+
+
+def get_model_manager_leases() -> list[dict[str, Any]]:
+    res = _http_json("GET", f"{MODEL_MANAGER_URL}/api/v1/leases", timeout=0.75)
+    if isinstance(res, dict) and isinstance(res.get("leases"), list):
+        return list(res["leases"])
+    return []
+
+
+def register_external_tts_model(
+    *,
+    model_name: str,
+    pid: int | None,
+    vram_mb: int = 0,
+    ram_mb: int = 0,
+) -> dict[str, Any] | None:
+    """Notify Roshi's Model Manager of a warm TTS model holding GPU VRAM."""
+    if not is_model_manager_running():
+        return None
+    return _http_json(
+        "POST",
+        f"{MODEL_MANAGER_URL}/api/v1/external/register",
+        payload={
+            "owner": "roshi-speech-mcp",
+            "model_name": model_name,
+            "modality": "tts",
+            "pid": pid,
+            "endpoint_url": SPEECH_DAEMON_URL,
+            "vram_mb": int(vram_mb),
+            "ram_mb": int(ram_mb),
+        },
+        timeout=1.2,
+    )
+
+
+def request_model_manager_reclaim(
+    *,
+    unload_managed: bool = True,
+    unload_ollama: bool = True,
+    dry_run: bool = True,
+) -> dict[str, Any] | None:
+    """Preview or run VRAM reclamation via Roshi's Model Manager."""
+    if not is_model_manager_running():
+        return None
+    return _http_json(
+        "POST",
+        f"{MODEL_MANAGER_URL}/api/v1/vram/reclaim",
+        payload={
+            "unload_managed": unload_managed,
+            "unload_ollama": unload_ollama,
+            "dry_run": dry_run,
+            "actor": "roshi-speech-mcp",
+        },
+        timeout=8.0,
+    )
+
+
+def stop_model_manager_instance(instance_id: str, *, force: bool = False) -> dict[str, Any] | None:
+    if not is_model_manager_running():
+        return None
+    return _http_json(
+        "POST",
+        f"{MODEL_MANAGER_URL}/api/v1/models/stop",
+        payload={"instance_id": instance_id, "reason": "speech_studio_vram", "force": force},
+        timeout=5.0,
+    )
 
 
 def publish_agent_board_event(

@@ -25,7 +25,7 @@ from speech_mcp import roshi_ecosystem
 
 class TestTextAndChimes(unittest.TestCase):
     def test_clean_for_speech_strips_markdown_and_code(self) -> None:
-        raw = "## Build Done!\nCheck [the report](https://example.com) in `C:\\Users\\codex\\app\\main.py`.\n```python\nprint(1)\n```\n**All tests passed.**"
+        raw = "## Build Done!\nCheck [the report](https://example.com) in `C:\\Users\\example\\app\\main.py`.\n```python\nprint(1)\n```\n**All tests passed.**"
         cleaned = clean_for_speech(raw)
         self.assertNotIn("```", cleaned)
         self.assertNotIn("https://", cleaned)

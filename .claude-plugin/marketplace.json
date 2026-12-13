@@ -6,13 +6,13 @@
   },
   "metadata": {
     "description": "Official plugin marketplace for Roshi's Speech MCP.",
-    "version": "0.2.0"
+    "version": "0.2.1"
   },
   "plugins": [
     {
       "name": "roshi-speech-mcp",
       "description": "100% local speech output, chimes, Kokoro-82M / Magpie / Qwen3-TTS, and HTTP trigger daemon.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "source": "./"
     }
   ]

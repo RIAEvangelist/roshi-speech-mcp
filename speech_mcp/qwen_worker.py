@@ -173,6 +173,18 @@ def main() -> int:
             cmd = req.get("cmd", "synthesize")
             if cmd == "ping":
                 _emit({"ok": True, "loaded_model": worker._loaded_model_id, "device": worker._device})
+            elif cmd == "load":
+                model_id = str(req["model_id"])
+                t_load = time.monotonic()
+                worker._ensure_model(model_id)
+                _emit(
+                    {
+                        "ok": True,
+                        "loaded_model": worker._loaded_model_id,
+                        "device": worker._device,
+                        "load_seconds": round(time.monotonic() - t_load, 3),
+                    }
+                )
             elif cmd == "unload":
                 worker.unload()
                 _emit({"ok": True, "unloaded": True})
