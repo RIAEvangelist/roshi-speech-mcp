@@ -429,6 +429,50 @@ class SpeechTriggerDaemon:
                 sys.stderr.write(f"[roshi-speech-daemon] {self.address_string()} - {format % args}\n")
                 sys.stderr.flush()
 
+            def send_response(self, code: int, message: str | None = None) -> None:
+                self._rsh_nosniff_sent = False
+                super().send_response(code, message)
+
+            def send_header(self, keyword: str, value: str) -> None:
+                if str(keyword or "").strip().lower() == "x-content-type-options":
+                    self._rsh_nosniff_sent = True
+                super().send_header(keyword, value)
+
+            def end_headers(self) -> None:
+                if not getattr(self, "_rsh_capturing_html", False):
+                    if not getattr(self, "_rsh_nosniff_sent", False):
+                        self._rsh_nosniff_sent = True
+                        self.send_header("X-Content-Type-Options", "nosniff")
+                    if (
+                        not getattr(self, "_rsh_cors_injected", False)
+                        and getattr(self, "_rsh_cors_origin", None)
+                    ):
+                        self._rsh_cors_injected = True
+                        self.send_header("Access-Control-Allow-Origin", str(self._rsh_cors_origin))
+                        self.send_header("Vary", "Origin")
+                        self.send_header("Access-Control-Allow-Credentials", "true")
+                super().end_headers()
+
+            def _enforce_http_security(self, method: str, path: str) -> bool:
+                from .lan_share import enforce_handler_http_security
+
+                h_cfg = load_hosting_config(daemon.config.config_dir)
+                return enforce_handler_http_security(
+                    self,
+                    method,
+                    path,
+                    local_hostname="roshi.speech.local",
+                    intranet_enabled=(
+                        str(h_cfg.get("mode") or "local_only") == "intranet"
+                        or daemon.host in ("0.0.0.0", "::")
+                    ),
+                    allow_non_json_paths=("/api/v1/reference/upload",),
+                )
+
+            def do_OPTIONS(self) -> None:  # noqa: N802
+                path = urllib.parse.urlparse(self.path).path
+                self._enforce_http_security("OPTIONS", path)
+
             def _send_json(
                 self,
                 code: int,
@@ -559,10 +603,12 @@ class SpeechTriggerDaemon:
                 return json.loads(raw) if raw.strip() else {}
 
             def do_DELETE(self) -> None:  # noqa: N802
-                if not self._check_auth():
-                    return
                 parsed = urllib.parse.urlparse(self.path)
                 path = parsed.path
+                if not self._enforce_http_security("DELETE", path):
+                    return
+                if not self._check_auth():
+                    return
                 try:
                     if path.startswith("/api/v1/generated/"):
                         fname = urllib.parse.unquote(path[len("/api/v1/generated/") :])
@@ -586,6 +632,8 @@ class SpeechTriggerDaemon:
                 parsed = urllib.parse.urlparse(self.path)
                 path = parsed.path
                 qs = urllib.parse.parse_qs(parsed.query)
+                if not self._enforce_http_security("GET", path):
+                    return
 
                 if path in ("/health", "/api/v1/health"):
                     h_cfg = load_hosting_config(daemon.config.config_dir)
@@ -814,10 +862,12 @@ class SpeechTriggerDaemon:
                     self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
 
             def do_POST(self) -> None:  # noqa: N802
-                if not self._check_auth():
-                    return
                 parsed = urllib.parse.urlparse(self.path)
                 path = parsed.path
+                if not self._enforce_http_security("POST", path):
+                    return
+                if not self._check_auth():
+                    return
                 is_local = is_loopback_request(self.client_address[0], self.headers)
 
                 if path == "/api/v1/reference/upload":
@@ -1314,6 +1364,7 @@ class SpeechTriggerDaemon:
             service_name="Roshi's Speech Studio",
             local_hostname=_LAN_CANON_HOST,
             get_state_fn=_lan_state,
+            allow_non_json_paths=("/api/v1/reference/upload",),
         )
         from .lan_share import bind_http_server_with_fallback
 
