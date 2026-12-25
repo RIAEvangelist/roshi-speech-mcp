@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content" data-i18n="skip_to_content">Skip to main content</a>
   <header class="site-header">
     <div class="header-inner">
       <a class="site-brand" href="index.html">
@@ -17,22 +18,22 @@
       <nav class="site-nav" aria-label="Primary">
         <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu">
           <span aria-hidden="true">&#9776;</span>
-          <span>Menu</span>
+          <span data-i18n="menu_btn">Menu</span>
         </button>
         <ul id="site-menu" class="site-menu" popover="auto">
-          <li><a href="index.html">Overview</a></li>
-          <li><a href="engines.html">Engines &amp; Samples</a></li>
-          <li><a href="triggers.html" aria-current="page">Triggers &amp; Hooks</a></li>
-          <li><a href="privacy.html">Privacy &amp; Quiet Hours</a></li>
-          <li><a href="tools.html">15 MCP Tools</a></li>
-          <li><a href="cli.html">CLI &amp; Setup</a></li>
-          <li><a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer">GitHub &#8599;</a></li>
+          <li><a href="index.html" data-i18n="nav_overview">Overview</a></li>
+          <li><a href="engines.html" data-i18n="nav_engines">Engines &amp; Samples</a></li>
+          <li><a href="triggers.html" aria-current="page" data-i18n="nav_triggers">Triggers &amp; Hooks</a></li>
+          <li><a href="privacy.html" data-i18n="nav_privacy">Privacy &amp; Quiet Hours</a></li>
+          <li><a href="tools.html" data-i18n="nav_tools">15 MCP Tools</a></li>
+          <li><a href="cli.html" data-i18n="nav_cli">CLI &amp; Setup</a></li>
+          <li><a href="https://github.com/RIAEvangelist/roshi-speech-mcp" target="_blank" rel="noreferrer" data-i18n="nav_github">GitHub &#8599;</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <span class="eyebrow">v0.2.1 &middot; Studio UI, Triggers &amp; Intranet Sharing</span>
     <h1>Triggered by Anything, Spoken in Order</h1>
     <p class="lead">

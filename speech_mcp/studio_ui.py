@@ -69,13 +69,24 @@ _STUDIO_CSS = r"""
 
   a { color: var(--cyan); text-decoration: none; }
   a:hover { text-decoration: underline; }
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid var(--cyan); outline-offset: 2px;
+  }
+  .skip-link {
+    position: fixed; inset-block-start: -120px; inset-inline-start: 14px; z-index: 980;
+    padding: 8px 14px; border-radius: 8px; background: var(--cyan); color: #06101c;
+    font-weight: 700; font-size: 0.84rem; text-decoration: none;
+  }
+  .skip-link:focus, .skip-link:focus-visible { inset-block-start: 14px; }
+  .card { min-width: 0; max-inline-size: 100%; overflow-wrap: break-word; }
   code, pre { font-family: var(--mono); }
-  code { font-size: 12px; color: var(--cyan); }
+  code { font-size: 12px; color: var(--cyan); overflow-wrap: anywhere; }
   pre {
     margin: 0; background: #060c16; border: 1px solid var(--border, var(--line)); border-radius: 8px;
-    padding: 10px; font-size: 11.5px; color: #c7ebff; overflow-x: auto;
+    padding: 10px; font-size: 11.5px; color: #c7ebff; overflow-x: auto; max-inline-size: 100%;
     white-space: pre-wrap; word-break: break-word;
   }
+  pre code { overflow-wrap: normal; }
 
   .visually-hidden:where(:not(:focus-within, :active)) {
     position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
@@ -543,9 +554,14 @@ _STUDIO_CSS = r"""
     .studio-scroll, .pane-scroll, .page-scroll { overflow: visible; }
     .studio-controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  @media (max-width: 480px) {
+    .studio-controls-grid { grid-template-columns: 1fr; }
+    .topbar-left { flex-wrap: wrap; min-width: 0; }
+  }
 """
 
 _STUDIO_HTML_BODY = r"""
+  <a class="skip-link" href="#main-studio">Skip to main content</a>
   <div class="app-shell">
     <nav class="icon-rail" aria-label="Studio sections">
       <div class="rail-brand" title="Roshi's Speech MCP">
@@ -644,7 +660,7 @@ _STUDIO_HTML_BODY = r"""
           <div class="pane-resizer" id="resizer-left" role="separator" aria-orientation="vertical" aria-label="Resize left panel" tabindex="0"></div>
 
           <!-- Center Stage: Composer & Synthesis Controls -->
-          <main class="studio-center" id="main-studio">
+          <main class="studio-center" id="main-studio" tabindex="-1">
             <div class="tablist-bar" role="tablist" aria-label="Synthesis mode" id="studio-mode-tablist">
               <button type="button" role="tab" id="tab-fast" aria-selected="true" data-mode="fast">Standard / Fast</button>
               <button type="button" role="tab" id="tab-quality" aria-selected="false" data-mode="quality">Studio Quality (Instruct)</button>
@@ -3352,6 +3368,18 @@ _STUDIO_JS = r"""
       if (saved && ['studio', 'models', 'voices', 'hosting'].includes(saved)) switchWorkspace(saved);
     } catch {}
   })();
+  function syncStudioDocumentLocale() {
+    try {
+      const sp = new URLSearchParams(window.location.search).get('lang');
+      const raw = sp || (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
+      const loc = (typeof Intl !== 'undefined' && Intl.Locale) ? new Intl.Locale(raw) : null;
+      const base = loc ? loc.language : String(raw).split('-')[0].toLowerCase();
+      document.documentElement.lang = sp ? raw : (base || 'en');
+      document.documentElement.dir = ['ar', 'he', 'fa', 'ur'].includes(base) ? 'rtl' : 'ltr';
+    } catch (_) {}
+  }
+
+  syncStudioDocumentLocale();
   loadAll();
 """
 
